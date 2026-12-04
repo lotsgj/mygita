@@ -143,3 +143,7 @@ Tests: unit 95/95, contract 30/30, engine 6/6, Gita 6/6 and Sukta 2/2 pass; both
 ## 2026-11-21 · Codex · S: fix · Rachana regression cleanup
 Changed: close the Rachana Playwright browser before its static HTTP server, preventing the server from waiting on Chromium keep-alive sockets after the test reports success.
 Tests: Rachana browser regression passes and exits normally.
+
+## 2026-12-04 · Codex · S: fix · Offline Media catalog
+Changed: the service worker retains the last valid Media catalog and uses it when a fresh request fails, allowing cached book manifests and content to be resolved offline.
+Tests: offline catalog fallback and Media source unit tests pass; device cold-start verification remains outstanding.

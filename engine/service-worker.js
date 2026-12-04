@@ -110,13 +110,29 @@ async function shellResponse(request) {
   }
 }
 
+async function catalogResponse(request) {
+  const cache = await caches.open(MEDIA_CACHE);
+  const key = new URL(request.url);
+  key.searchParams.delete('check');
+  try {
+    const response = await fetch(request, { cache: 'no-store' });
+    if (!response.ok) throw new Error(`Catalog request failed: ${response.status}`);
+    // Do not replace a usable catalog with a malformed server response.
+    await response.clone().json();
+    await cache.put(key.href, response.clone());
+    return response;
+  } catch (error) {
+    return (await cache.match(key.href)) || new Response('The media catalog is not available offline yet.', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   const isAudio = /\.(mp3|m4a|ogg|wav)$/i.test(url.pathname);
   if (url.searchParams.get('mgc') === '1') {
-    event.respondWith(fetch(request, { cache: 'no-store' }));
+    event.respondWith(catalogResponse(request));
     return;
   }
   const mediaIdentity = logicalMediaRequest(url);

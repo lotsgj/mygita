@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import vm from 'node:vm';
+
+test('a previously fetched catalog survives an offline cold start and a failed update', async () => {
+  const handlers = {};
+  const entries = new Map();
+  const cache = {
+    async put(key, response) { entries.set(String(key), response); },
+    async match(key) { return entries.get(String(key))?.clone(); }
+  };
+  let online = true;
+  let body = '{"content_version":"one"}';
+  const context = {
+    URL, Response, Request,
+    importScripts() {},
+    caches: { async open() { return cache; } },
+    self: { registration: { scope: 'https://app.example/' }, location: { origin: 'https://app.example' }, addEventListener(name, handler) { handlers[name] = handler; } },
+    async fetch() { if (!online) throw new TypeError('offline'); return new Response(body, { status: 200 }); }
+  };
+  vm.runInNewContext(await readFile(new URL('../../service-worker.js', import.meta.url), 'utf8'), context);
+  async function request(check) {
+    let result;
+    handlers.fetch({ request: new Request(`https://media.example/catalog.json?mgc=1&check=${check}`), respondWith(value) { result = value; } });
+    return result;
+  }
+  assert.equal((await (await request(1)).json()).content_version, 'one');
+  body = 'invalid json';
+  assert.equal((await (await request(2)).json()).content_version, 'one');
+  online = false;
+  assert.equal((await (await request(3)).json()).content_version, 'one');
+});
