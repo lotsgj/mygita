@@ -38,6 +38,7 @@ test('remote books are progressively cached without joining the install shell', 
   assert.match(serviceWorker, /media-cache\.js/);
   assert.match(mediaCache, /__media_cache__/);
   assert.match(serviceWorker, /cache: 'default'/);
-  assert.match(serviceWorker, /mgc.*no-store/s);
+  assert.match(serviceWorker, /catalogResponse\(request\)[\s\S]*?fetch\(request, \{ cache: 'no-store' \}\)/);
+  assert.match(serviceWorker, /mgc[\s\S]*?respondWith\(catalogResponse\(request\)\)/);
   assert.match(serviceWorker, /not available offline yet/);
 });
