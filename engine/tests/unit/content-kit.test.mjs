@@ -112,7 +112,7 @@ test('contributor portraits validate their public Acharya role, inventory and im
 
 test('a bad portrait is reported without preventing the media root from opening, but blocks publication', async () => {
   const readWithBadPortrait = async (logicalPath) => logicalPath === 'registry/contributors.csv'
-    ? (await readText(logicalPath)).replace('image/profile/acharya/GJ-09VX-E4D8-1.webp', 'image/profile/acharya/GJ-09VX-E4D8-99.webp')
+    ? 'contributor_id#name#roles#portrait_url\ntest-missing-portrait#Test Acharya#acharya#image/profile/acharya/test-missing-portrait-1.webp\n'
     : readText(logicalPath);
   const media = await openMedia(readWithBadPortrait);
   assert.equal(media.books.length, 3);
