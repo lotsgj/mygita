@@ -14,6 +14,7 @@
 - —
 
 ## Handoffs (last 5)
+- 2026-12-05 Codex → user/Claude: MA-28 addition, Kit `4.20261205-145320`, exposes `checkMediaFileSize({ use, mimeType, sizeBytes })` and `describe().mediaFileSizeLimits`. Admin must apply `acharya-portrait` before staging; Media validator must determine uses from semantic references and check actual bytes, including portrait references. Do not classify only by folder. Both integrations and over-limit validator test remain with Claude.
 - 2026-12-05 Codex → user/Claude: MA-28 Kit `4.20261205-144519` adds `blank` and `blank_keys` per coverage variant. Blank expected rows still count as present; `blank: null` means no rule is declared. See S-23 and the Kit design for contract details.
 - 2026-12-05 Codex → user/Claude: MA-27 Kit `4.20261205-125814` exposes `readItems` field labels and required flags. `media-path` alone does not guarantee a binary asset; `planItemMutation` changes references but does not replace asset bytes. See S-23 Open and Rachana for the complete contract and publication caveats.
 - 2026-12-05 Codex → user/Claude: MA-25 Kit `4.20261205-120000` declares `book-chapters` and `book-chapter-names`. Add `chapters: { structural: <path>, localized: { <language>: <path> } }` to each book manifest, inventory paths with those contracts, migrate masters, rebuild and validate locally; set Media minimum Kit for release. Do not push before joint verification.

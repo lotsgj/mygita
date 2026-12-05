@@ -19,6 +19,12 @@ const VERSE_LOCKED = Object.freeze(['cid', 'snum', 'sid']);
 const FIELD_LABELS = Object.freeze({ cid: 'Chapter ID', snum: 'Verse number', sid: 'Verse ID', shloka_raw: 'Original shloka', shloka: 'Shloka', word_by_word: 'Word by word', transliteration: 'Transliteration', meaning: 'Meaning', word_by_word_meaning: 'Word-by-word meaning', chapter_name: 'Chapter name', alt_text: 'Alternative text', short_name: 'Short name', image_url: 'Image', audio_url: 'Audio', deck_url: 'Deck', content_url: 'Content file', collection_id: 'Collection ID', variant_id: 'Variant ID', contributor_id: 'Contributor ID', portrait_url: 'Portrait', json: 'JSON', path: 'Path', media_type: 'Media type' });
 function fieldLabel(name) { return FIELD_LABELS[name] || String(name).replace(/_/g, ' ').replace(/^./, (value) => value.toUpperCase()); }
 const MEDIA_EXTENSIONS = Object.freeze({ mp3: 'audio', m4a: 'audio', ogg: 'audio', opus: 'audio', wav: 'audio', png: 'image', jpg: 'image', jpeg: 'image', webp: 'image', gif: 'image', svg: 'image', mp4: 'video', webm: 'video', pdf: 'asset' });
+const MEDIA_FILE_SIZE_LIMITS = Object.freeze({
+  image: Object.freeze({ maxBytes: 5 * 1024 * 1024, mimeTypes: Object.freeze(['image/webp', 'image/png', 'image/jpeg', 'image/svg+xml', 'image/gif']) }),
+  audio: Object.freeze({ maxBytes: 10 * 1024 * 1024, mimeTypes: Object.freeze(['audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/opus', 'audio/wav', 'audio/x-wav']) }),
+  deck: Object.freeze({ maxBytes: 1024 * 1024, mimeTypes: Object.freeze(['application/json']) }),
+  'acharya-portrait': Object.freeze({ maxBytes: 150 * 1024, mimeTypes: Object.freeze(['image/webp', 'image/png']) })
+});
 const collectionCaches = new WeakMap();
 const experienceCaches = new WeakMap();
 const inferredFieldType = (name) => name === 'json' ? 'json' : name === 'order' || name === 'position' || name.endsWith('_order') ? 'number' : name.endsWith('_ms') ? 'ms' : name === 'path' || name.endsWith('_url') ? 'media-path' : 'text';
@@ -75,7 +81,15 @@ const contributorRegistryHeaderRule = (headers) => {
 };
 const headerMatchesEither = (legacy, current) => (headers) => [legacy, current].some((expected) => headers.join('#') === expected.join('#'));
 const HEADER_RULES = Object.freeze({ composition: compositionHeaderRule, contributors: contributorRegistryHeaderRule, 'source-master': headerMatchesEither(SOURCE_MASTER_HEADERS, CHAPTER_SOURCE_MASTER_HEADERS), 'localized-master': headerMatchesEither(LOCALIZED_MASTER_HEADERS, CHAPTER_LOCALIZED_MASTER_HEADERS), 'localized-images': localizedRegistryHeaderRule('images'), 'localized-text': localizedRegistryHeaderRule('text') });
-export function describe() { return Object.freeze({ api: KIT_API, version: KIT_VERSION, build: KIT_BUILD, contracts: CONTRACTS, fieldLabels: FIELD_LABELS }); }
+export function describe() { return Object.freeze({ api: KIT_API, version: KIT_VERSION, build: KIT_BUILD, contracts: CONTRACTS, fieldLabels: FIELD_LABELS, mediaFileSizeLimits: MEDIA_FILE_SIZE_LIMITS }); }
+export function checkMediaFileSize({ use, mimeType, sizeBytes } = {}) {
+  const policy = MEDIA_FILE_SIZE_LIMITS[use];
+  if (!Object.hasOwn(MEDIA_FILE_SIZE_LIMITS, use)) return Object.freeze({ ok: false, code: 'unknown_use', message: 'A supported file use is required.' });
+  if (!policy.mimeTypes.includes(mimeType)) return Object.freeze({ ok: false, code: 'unsupported_mime_type', message: `Unsupported MIME type for ${use}.` });
+  if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 0) return Object.freeze({ ok: false, code: 'invalid_size', message: 'File size must be a non-negative integer number of bytes.' });
+  if (sizeBytes > policy.maxBytes) return Object.freeze({ ok: false, code: 'file_too_large', message: `File exceeds the ${policy.maxBytes}-byte limit for ${use}.`, maxBytes: policy.maxBytes, sizeBytes });
+  return Object.freeze({ ok: true, maxBytes: policy.maxBytes, sizeBytes });
+}
 function kitError(message, details = {}) { return Object.assign(new Error(message), details); }
 function manifestPaths(manifest) { return (manifest.files || []).map((entry) => safeMediaPath(typeof entry === 'string' ? entry : entry.path)); }
 function parseKitVersion(version) {

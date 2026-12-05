@@ -17,6 +17,7 @@ Updated 2026-11-09 · Codex · Sampada: docs/design/sampada.md §23 · ADR: 007
 - [x] Acharya portrait contributor contract — W-0027
 
 ## Open
+- MA-28 addition · accepted · Kit `4.20261205-145320` exposes `describe().mediaFileSizeLimits` and `checkMediaFileSize({ use, mimeType, sizeBytes })`; Media validator and Media Admin integration remain Claude's handoff. Limits are 150 KiB portraits, 5 MiB images, 10 MiB audio and 1 MiB deck JSON — W-0034.
 - MA-28 · done · Kit `4.20261205-144519` declares content fields per file contract, exposes them as variant `content_fields`, and reports `blank`/`blank_keys` separately from missing rows. Present counts include blank rows; unknown rules report `blank: null`. Empty coverage does not block publication — W-0033.
 - MA-27 · done · Kit `4.20261205-125814` released with field descriptions. `readItems` fields supply `name`, `label`, `editable`, `type` and `required`, with required flags matching `checkFile`; `media-path` denotes a logical reference, not necessarily an asset or an automatically safe binary replacement. `planItemMutation` changes a collection item's row but does not write asset bytes; caller stages the asset, checks references and publishes inventory/hash changes. `deck_url` refers to a JSON descriptor. Source meaning fields are multiline. Verse metadata uses `verse-details` (`name`, `short_name`, `description`) for the current runtime; other collection metadata uses `ck4-collection-metadata` (`title`, `short_name`, `description`, `attribution`); no normalization/migration is implied. `chapter_name` is no longer in canonical `VERSE_LOCKED`, but is protected for legacy masters — W-0032.
 - MA-25 · accepted · Book chapter registry with explicit language declarations, canonical chapter validation and player join; migrated Media regression complete locally, coordinated release pending — W-0031.
@@ -55,6 +56,11 @@ Updated 2026-11-09 · Codex · Sampada: docs/design/sampada.md §23 · ADR: 007
 1. Declare content fields by contract and attach them to variants; accept when real collections expose the rules without editor inference.
 2. Extend coverage with blank counts and keys for expected present rows; accept when blank, missing, optional-field and extra-row cases pass, including Kannada contemplations.
 3. Rebuild, run regressions and release the Kit; accept when both bundles agree and CI is green.
+
+### W-0034 plan — media file limits
+1. Declare limits and validate explicit use, MIME and byte size; accept when boundary and invalid-input tests pass.
+2. Rebuild bundles and run regression; accept when Kit API and browser bundle agree.
+3. Hand the released API to Claude; accept when Media Admin and Media can enforce the same limits.
 
 ### W-0030 plan — contributor and runtime hardening
 1. Replace live contributor-ID assertions with role/registry contract checks; make ordered voice lists validate, resolve and produce complete credits. Accept when current Media and multi-voice fixtures pass without historical IDs.

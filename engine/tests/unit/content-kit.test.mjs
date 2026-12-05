@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import vm from 'node:vm';
-import { buildReferenceGraph, checkFile, checkSave, collections, configuredExperiences, contentTree, describe, insertItem, listProducts, mutationSnapshot, openMedia, openMediaSnapshot, planCollectionMutation, planDefaultMutation, planItemMutation, planMove, planVariantMutation, publish, readItems, removeItem, resolveContributorPortrait, updateItem, usage, validationRegistries, validateChapterRegistry } from '../../js/content-kit.js';
+import { buildReferenceGraph, checkFile, checkMediaFileSize, checkSave, collections, configuredExperiences, contentTree, describe, insertItem, listProducts, mutationSnapshot, openMedia, openMediaSnapshot, planCollectionMutation, planDefaultMutation, planItemMutation, planMove, planVariantMutation, publish, readItems, removeItem, resolveContributorPortrait, updateItem, usage, validationRegistries, validateChapterRegistry } from '../../js/content-kit.js';
 import { ATTRIBUTES, coverage, resolveVariant, validateVariant } from '../../js/content-kit-v4.js';
 import { loadMediaBookExperience } from '../../js/media-experience-adapter.js';
 
@@ -34,6 +34,17 @@ const changedLines = (before, after) => {
   return a.map((line, index) => (line === b[index] ? -1 : index)).filter((index) => index >= 0);
 };
 const hashText = async (text) => createHash('sha256').update(text).digest('hex');
+
+test('media file size policy validates use, MIME type and exact byte boundaries', () => {
+  const examples = [['image', 'image/webp', 5 * 1024 * 1024], ['image', 'image/svg+xml', 5 * 1024 * 1024], ['audio', 'audio/ogg', 10 * 1024 * 1024], ['deck', 'application/json', 1024 * 1024], ['acharya-portrait', 'image/png', 150 * 1024], ['acharya-portrait', 'image/webp', 150 * 1024]];
+  for (const [use, mimeType, maxBytes] of examples) {
+    assert.equal(describe().mediaFileSizeLimits[use].maxBytes, maxBytes);
+    assert.equal(checkMediaFileSize({ use, mimeType, sizeBytes: maxBytes }).ok, true);
+    const failure = checkMediaFileSize({ use, mimeType, sizeBytes: maxBytes + 1 });
+    assert.equal(failure.ok, false); assert.equal(failure.code, 'file_too_large'); assert.equal(failure.maxBytes, maxBytes);
+  }
+  for (const input of [{ use: 'missing', mimeType: 'image/png', sizeBytes: 1 }, { use: 'acharya-portrait', mimeType: 'image/svg+xml', sizeBytes: 1 }, { use: 'image', mimeType: '', sizeBytes: 1 }, { use: 'image', mimeType: 'image/png', sizeBytes: -1 }, { use: 'image', mimeType: 'image/png', sizeBytes: 1.5 }, { use: 'audio', mimeType: 'audio/ogg' }]) assert.equal(checkMediaFileSize(input).ok, false);
+});
 
 test('Kannada contemplation coverage distinguishes present blank questions', async () => {
   const media = await openMedia(readText);

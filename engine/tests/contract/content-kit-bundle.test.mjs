@@ -29,6 +29,9 @@ test('the content-kit bundle exposes exactly the module API and behaves the same
   assert.equal(new Set(Object.keys(bundle)).size, Object.keys(bundle).length);
   const readText = (logicalPath) => readFile(path.join(mediaRoot, logicalPath), 'utf8');
   const shape = (value) => JSON.parse(JSON.stringify(value));
+  assert.deepEqual(shape(bundle.describe().mediaFileSizeLimits), shape(contentKit.describe().mediaFileSizeLimits));
+  const portrait = { use: 'acharya-portrait', mimeType: 'image/png', sizeBytes: 150 * 1024 + 1 };
+  assert.deepEqual(shape(bundle.checkMediaFileSize(portrait)), shape(contentKit.checkMediaFileSize(portrait)));
   const [moduleMedia, bundleMedia] = await Promise.all([contentKit.openMedia(readText), bundle.openMedia(readText)]);
   const [moduleTree, bundleTree] = await Promise.all([contentKit.contentTree(moduleMedia, 'bhagavad-gita'), bundle.contentTree(bundleMedia, 'bhagavad-gita')]);
   assert.deepEqual(shape(bundleTree), shape(moduleTree));

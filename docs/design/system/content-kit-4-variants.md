@@ -57,6 +57,8 @@ Intrinsic coverage compares variants with their part's declared baseline key spa
 
 For contracts that declare `contentFields`, `collections()` exposes them as each variant's `content_fields`. Coverage reports `blank` and `blank_keys` for expected keys whose rows exist but whose declared content fields are all empty or whitespace. Blank rows remain included in `present`; absent rows remain in `missing_keys`, and extra rows do not count. When no blank rule is declared, `blank` is `null` and `blank_keys` is empty, indicating that blankness is unknown. Optional fields do not independently make a row blank, and blank coverage does not block publication.
 
+The shared `describe().mediaFileSizeLimits` policy specifies permitted MIME types and maximum bytes for explicit uses: `image` (5 MiB), `audio` (10 MiB), `deck` JSON (1 MiB), and `acharya-portrait` WebP/PNG (150 KiB). Call `checkMediaFileSize({ use, mimeType, sizeBytes })` with the actual byte count before staging and during validation. It returns `ok` and, on failure, a code and message; an over-limit result also includes `maxBytes` and `sizeBytes`. Missing or unsupported uses, MIME types and invalid sizes fail closed. Callers determine use from explicit context, including contributor portrait references; generic images do not enforce the stricter portrait policy. This helper checks size and declared MIME, not file contents or inventory consistency. Video and other unlisted uses have no policy in this iteration.
+
 Segment meaning and order are semantic, while timings are bound to a rendition and pinned asset hash. This single model supports audio, video and slide timelines. Replacing a segmented asset without revalidating its timing bindings blocks publication.
 
 ## Plans and I/O

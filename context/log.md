@@ -169,3 +169,6 @@ Release: MyGita commit `930bfa0`; GitHub Actions run 47494448844 passed build, b
 
 Kit `4.20261205-144519` adds contract-declared content fields and separate blank coverage without changing existing presence counts or publication validation. Tests cover missing, blank, partly filled and extra items and Kannada contemplations. Engine, unit, contract, Gita, Sukta and all four browser suites pass locally.
 
+## W-0034 · 2026-12-05 · Codex · S-23 · Media size limits
+Kit `4.20261205-145320` declares shared limits and checks explicit use, MIME type and actual byte count. Boundary, invalid input and module/bundle parity tests pass; engine, unit, contract, Gita, Sukta and platform browser suites pass. Media and Media Admin integration handed to Claude.
+
