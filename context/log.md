@@ -163,3 +163,5 @@ Tests: 101 unit, 30 contract, 6 engine, 6 Gita, 2 Sukta, Media parity and all fo
 ## W-0032 · 2026-12-05 · Codex · S-23 · Editor field descriptions
 Changed: Kit `4.20261205-125814` returns labels and required flags from `readItems`, aligns source meaning fields to multiline and preserves legacy chapter locking; documented media-path and verse metadata behavior.
 Tests: unit 102/102, contract 30/30, Gita 6/6, Sukta 2/2 and platform browser pass; release pending.
+
+Release: MyGita commit `930bfa0`; GitHub Actions run 47494448844 passed build, browser regressions and Pages deployment.

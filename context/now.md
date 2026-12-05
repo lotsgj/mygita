@@ -7,7 +7,7 @@
 | W-0026 | Codex | S-24 | Browser regression reliability for Profile ID attachment | engine/tests/browser/platform.cjs, workflow, context | done; full browser, unit and contract regression passes |
 | W-0030 | Codex | S-23 | Contributor credits, Kit diagnostics, deck rendition and resolver indexes | engine/js/content-kit*.js, tests, docs/design, context | done; Media/Admin restamp and migration handed to Claude |
 | W-0031 | Codex | S-23 | MA-25 book chapter registry and player integration | engine/js/content-kit*, engine/js/player/, engine/js/media-contract.js, tests, docs/design, context | migrated Media regression complete locally; awaiting user authorization for coordinated release |
-| W-0032 | Codex | S-23 | MA-27 field descriptions and required flags | engine/js/content-kit*, engine/tests/, docs/design/, context | Kit 4.20261205-125814 implemented and verified; release pending |
+| W-0032 | Codex | S-23 | MA-27 field descriptions and required flags | engine/js/content-kit*, engine/tests/, docs/design/, context | Kit 4.20261205-125814 released; CI and deployment passed |
 
 ## Needs user
 - —
