@@ -26,8 +26,10 @@ test('a previously fetched catalog survives an offline cold start and a failed u
     return result;
   }
   assert.equal((await (await request(1)).json()).content_version, 'one');
+  body = '{"content_version":"two","minimum_kit_version":"4.99999999-999999"}';
+  assert.equal((await (await request(2)).json()).content_version, 'two', 'the player sees the incompatible catalog');
   body = 'invalid json';
-  assert.equal((await (await request(2)).json()).content_version, 'one');
-  online = false;
   assert.equal((await (await request(3)).json()).content_version, 'one');
+  online = false;
+  assert.equal((await (await request(4)).json()).content_version, 'one');
 });

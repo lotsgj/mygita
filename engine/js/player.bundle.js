@@ -1892,6 +1892,10 @@ class SentryAdapter {
   }
 }
 
+// Source: js/content-kit-v4-version.js
+// Human-approved major; generated minor identifies this reviewed contract revision.
+const CONTENT_KIT_V4_VERSION = '4.20261121-120000';
+
 // Source: js/pwa.js
 const UPDATE_CHECK_INTERVAL_MS = 60_000;
 
@@ -1910,6 +1914,7 @@ class PwaManager {
     this.updateCheckInterval = updateCheckInterval;
     this.lastUpdateCheckAt = 0;
     this.updateCheckPromise = null;
+    this.requiredUpdate = false;
     this.updateNotice = document.getElementById('pwa-update-notice');
     this.statusNotice = document.getElementById('pwa-status-notice');
     this.installButtons = Array.from(document.querySelectorAll('[data-install]'));
@@ -1927,12 +1932,14 @@ class PwaManager {
       this.installButtons.forEach((button) => { button.hidden = true; });
     });
     window.addEventListener('pageshow', () => this.checkForUpdate());
-    window.addEventListener('online', () => this.checkForUpdate({ force: true }));
+    window.addEventListener('online', () => { this.renderRequiredUpdate(); return this.checkForUpdate({ force: true }); });
+    window.addEventListener('offline', () => this.renderRequiredUpdate());
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') this.checkForUpdate();
     });
     this.installButtons.forEach((button) => button.addEventListener('click', () => this.install()));
     document.getElementById('pwa-update-action').addEventListener('click', () => this.applyUpdate());
+    document.getElementById('required-update-action')?.addEventListener('click', () => this.retryRequiredUpdate());
     document.getElementById('pwa-update-dismiss').addEventListener('click', () => {
       this.updateNotice.hidden = true;
       this.onEvent('pwa_update_dismissed', { fromVersion: this.appVersion, toVersion: this.waitingVersion || null });
@@ -1962,6 +1969,36 @@ class PwaManager {
       this.onEvent('pwa_update_failed', { fromVersion: this.appVersion, stage: 'registration', reason: error?.name || 'error' });
       // The regular online player remains available if PWA setup is unsupported or interrupted.
     }
+  }
+
+  requireUpdate(minimumKitVersion) {
+    this.requiredUpdate = true;
+    try { localStorage.setItem(`${this.namespace}-required-kit`, minimumKitVersion); } catch (_) {}
+    this.renderRequiredUpdate();
+    this.checkForUpdate({ force: true });
+  }
+
+  restoreRequiredUpdate() {
+    try {
+      const minimum = localStorage.getItem(`${this.namespace}-required-kit`);
+      if (!minimum) return false;
+      if (compareContentKitVersions(minimum, CONTENT_KIT_V4_VERSION) <= 0) { localStorage.removeItem(`${this.namespace}-required-kit`); return false; }
+      this.requiredUpdate = true;
+      this.renderRequiredUpdate();
+      return true;
+    } catch (_) { return false; }
+  }
+
+  renderRequiredUpdate(message = '') {
+    const status = document.getElementById('required-update-status');
+    if (status && this.requiredUpdate) status.textContent = navigator.onLine === false ? 'Connect to the internet to update.' : message;
+  }
+
+  async retryRequiredUpdate() {
+    if (navigator.onLine === false) { this.renderRequiredUpdate(); return; }
+    await this.checkForUpdate({ force: true });
+    if (this.registration?.waiting) this.applyUpdate();
+    else this.renderRequiredUpdate('Update is not ready yet. Please try again.');
   }
 
   async checkForUpdate({ force = false } = {}) {
@@ -2231,6 +2268,16 @@ const MEDIA_NAMESPACES = Object.freeze(['book', 'audio', 'image', 'video', 'deck
 const CURRENT_MEDIA_SCHEMA_VERSION = 4;
 const CURRENT_CONTENT_KIT_MAJOR = 4;
 
+function compareContentKitVersions(left, right) {
+  const parse = (value) => {
+    const match = /^(\d+)\.(\d{8}-\d{6})$/.exec(String(value || ''));
+    if (!match) throw Object.assign(new Error(`Invalid Content-Kit version: ${value || '(empty)'}.`), { code: 'INVALID_KIT_VERSION' });
+    return [Number(match[1]), match[2]];
+  };
+  const a = parse(left); const b = parse(right);
+  return a[0] - b[0] || a[1].localeCompare(b[1]);
+}
+
 const NAMESPACE_SET = new Set(MEDIA_NAMESPACES);
 
 function safeMediaPath(value) {
@@ -2273,6 +2320,9 @@ function validateLocalFolder(value) {
 function kitMajor(value) { return Number(String(value || '').split('.')[0]); }
 
 function normalizeMediaCatalog(catalog, { catalogRoot = '' } = {}) {
+  if (catalog?.minimum_kit_version && compareContentKitVersions(catalog.minimum_kit_version, CONTENT_KIT_V4_VERSION) > 0) {
+    throw Object.assign(new Error('Please update App to continue.'), { code: 'KIT_UPDATE_REQUIRED', minimumKitVersion: catalog.minimum_kit_version });
+  }
   if (!catalog || kitMajor(catalog.content_kit_version) !== CURRENT_CONTENT_KIT_MAJOR) throw new Error(`Media catalog requires Content-Kit ${CURRENT_CONTENT_KIT_MAJOR}.`);
   if (!String(catalog.content_version || '').trim()) throw new Error('Media catalog requires content_version.');
   if (!Array.isArray(catalog.books) || !catalog.books.length) throw new Error('Media catalog requires at least one book.');
@@ -2417,6 +2467,7 @@ class RemoteMediaSource {
   catalogUrl() {
     const url = new URL(this.catalogPath, this.rootUrl);
     url.searchParams.set('mgc', '1');
+    url.searchParams.set('kit', CONTENT_KIT_V4_VERSION);
     url.searchParams.set('check', String(Date.now()));
     return url.href;
   }
@@ -4973,7 +5024,8 @@ function syncAnalyticsIdentity(profile) {
 }
 
 function showOnly(id) {
-  ['profile-setup', 'profile-selection', 'diksoochi', 'journey-details', 'loading', 'error', 'data-chooser', 'app'].forEach((name) => {
+  if (pwa.requiredUpdate) id = 'required-update';
+  ['profile-setup', 'profile-selection', 'diksoochi', 'journey-details', 'loading', 'error', 'data-chooser', 'required-update', 'app'].forEach((name) => {
     document.getElementById(name).hidden = name !== id;
   });
 }
@@ -5847,6 +5899,7 @@ async function startRequestedExperience() {
     if (coreStarted) hydratePlayer(dataset);
     else await startPlayer(dataset, experience);
   } catch (error) {
+    if (error?.code === 'KIT_UPDATE_REQUIRED') { pwa.requireUpdate(error.minimumKitVersion); showOnly('required-update'); return; }
     emitEvent('data_load_failed', {
       context: { experience: play, language: requestedLanguage || state.activeProfile.contentLanguage },
       details: { source: 'automatic' }
@@ -5880,7 +5933,7 @@ async function checkForMediaUpdates({ force = false } = {}) {
   if (!force && checkedAt && Date.now() - checkedAt < MEDIA_CHECK_INTERVAL_MS) return;
   if (mediaCheckPromise) return mediaCheckPromise;
   mediaCheckPromise = collectionSource.checkForMediaUpdates([state.dataset.contentSource.bookId])
-    .then(() => recordMediaCheck()).catch(() => {}).finally(() => { mediaCheckPromise = null; });
+    .then(() => recordMediaCheck()).catch((error) => { if (error?.code === 'KIT_UPDATE_REQUIRED') { pwa.requireUpdate(error.minimumKitVersion); showOnly('required-update'); } }).finally(() => { mediaCheckPromise = null; });
   return mediaCheckPromise;
 }
 
@@ -6628,6 +6681,7 @@ renderExperienceCards();
 renderProductPills();
 bindEvents();
 versionHistoryStore.recordSeen(appVersion).catch(() => {});
+if (pwa.restoreRequiredUpdate()) showOnly('required-update');
 pwa.start();
 checkPlayerVersion().then(async (current) => {
   if (!current) return;

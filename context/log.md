@@ -147,3 +147,7 @@ Tests: Rachana browser regression passes and exits normally.
 ## 2026-12-04 · Codex · S: fix · Offline Media catalog
 Changed: the service worker retains the last valid Media catalog and uses it when a fresh request fails, allowing cached book manifests and content to be resolved offline.
 Tests: offline catalog fallback and Media source unit tests pass; device cold-start verification remains outstanding.
+
+## 2026-12-05 · Codex · S: fix · Required Media compatibility update
+Changed: the player checks the Media minimum Kit version, preserves the compatible cached catalog, and persists a required-update screen with offline and retry feedback.
+Tests: unit 98/98, contract 30/30 and platform browser pass; end-to-end installed PWA update verification remains outstanding.

@@ -1,3 +1,6 @@
+import { CONTENT_KIT_V4_VERSION } from './content-kit-v4-version.js';
+import { compareContentKitVersions } from './media-contract.js';
+
 const UPDATE_CHECK_INTERVAL_MS = 60_000;
 
 export class PwaManager {
@@ -15,6 +18,7 @@ export class PwaManager {
     this.updateCheckInterval = updateCheckInterval;
     this.lastUpdateCheckAt = 0;
     this.updateCheckPromise = null;
+    this.requiredUpdate = false;
     this.updateNotice = document.getElementById('pwa-update-notice');
     this.statusNotice = document.getElementById('pwa-status-notice');
     this.installButtons = Array.from(document.querySelectorAll('[data-install]'));
@@ -32,12 +36,14 @@ export class PwaManager {
       this.installButtons.forEach((button) => { button.hidden = true; });
     });
     window.addEventListener('pageshow', () => this.checkForUpdate());
-    window.addEventListener('online', () => this.checkForUpdate({ force: true }));
+    window.addEventListener('online', () => { this.renderRequiredUpdate(); return this.checkForUpdate({ force: true }); });
+    window.addEventListener('offline', () => this.renderRequiredUpdate());
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') this.checkForUpdate();
     });
     this.installButtons.forEach((button) => button.addEventListener('click', () => this.install()));
     document.getElementById('pwa-update-action').addEventListener('click', () => this.applyUpdate());
+    document.getElementById('required-update-action')?.addEventListener('click', () => this.retryRequiredUpdate());
     document.getElementById('pwa-update-dismiss').addEventListener('click', () => {
       this.updateNotice.hidden = true;
       this.onEvent('pwa_update_dismissed', { fromVersion: this.appVersion, toVersion: this.waitingVersion || null });
@@ -67,6 +73,36 @@ export class PwaManager {
       this.onEvent('pwa_update_failed', { fromVersion: this.appVersion, stage: 'registration', reason: error?.name || 'error' });
       // The regular online player remains available if PWA setup is unsupported or interrupted.
     }
+  }
+
+  requireUpdate(minimumKitVersion) {
+    this.requiredUpdate = true;
+    try { localStorage.setItem(`${this.namespace}-required-kit`, minimumKitVersion); } catch (_) {}
+    this.renderRequiredUpdate();
+    this.checkForUpdate({ force: true });
+  }
+
+  restoreRequiredUpdate() {
+    try {
+      const minimum = localStorage.getItem(`${this.namespace}-required-kit`);
+      if (!minimum) return false;
+      if (compareContentKitVersions(minimum, CONTENT_KIT_V4_VERSION) <= 0) { localStorage.removeItem(`${this.namespace}-required-kit`); return false; }
+      this.requiredUpdate = true;
+      this.renderRequiredUpdate();
+      return true;
+    } catch (_) { return false; }
+  }
+
+  renderRequiredUpdate(message = '') {
+    const status = document.getElementById('required-update-status');
+    if (status && this.requiredUpdate) status.textContent = navigator.onLine === false ? 'Connect to the internet to update.' : message;
+  }
+
+  async retryRequiredUpdate() {
+    if (navigator.onLine === false) { this.renderRequiredUpdate(); return; }
+    await this.checkForUpdate({ force: true });
+    if (this.registration?.waiting) this.applyUpdate();
+    else this.renderRequiredUpdate('Update is not ready yet. Please try again.');
   }
 
   async checkForUpdate({ force = false } = {}) {

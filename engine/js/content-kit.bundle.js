@@ -2,10 +2,24 @@
 (() => {
 'use strict';
 
+// Source: js/content-kit-v4-version.js
+// Human-approved major; generated minor identifies this reviewed contract revision.
+const CONTENT_KIT_V4_VERSION = '4.20261121-120000';
+
 // Source: js/media-contract.js
 const MEDIA_NAMESPACES = Object.freeze(['book', 'audio', 'image', 'video', 'deck', 'docs', 'registry']);
 const CURRENT_MEDIA_SCHEMA_VERSION = 4;
 const CURRENT_CONTENT_KIT_MAJOR = 4;
+
+function compareContentKitVersions(left, right) {
+  const parse = (value) => {
+    const match = /^(\d+)\.(\d{8}-\d{6})$/.exec(String(value || ''));
+    if (!match) throw Object.assign(new Error(`Invalid Content-Kit version: ${value || '(empty)'}.`), { code: 'INVALID_KIT_VERSION' });
+    return [Number(match[1]), match[2]];
+  };
+  const a = parse(left); const b = parse(right);
+  return a[0] - b[0] || a[1].localeCompare(b[1]);
+}
 
 const NAMESPACE_SET = new Set(MEDIA_NAMESPACES);
 
@@ -49,6 +63,9 @@ function validateLocalFolder(value) {
 function kitMajor(value) { return Number(String(value || '').split('.')[0]); }
 
 function normalizeMediaCatalog(catalog, { catalogRoot = '' } = {}) {
+  if (catalog?.minimum_kit_version && compareContentKitVersions(catalog.minimum_kit_version, CONTENT_KIT_V4_VERSION) > 0) {
+    throw Object.assign(new Error('Please update App to continue.'), { code: 'KIT_UPDATE_REQUIRED', minimumKitVersion: catalog.minimum_kit_version });
+  }
   if (!catalog || kitMajor(catalog.content_kit_version) !== CURRENT_CONTENT_KIT_MAJOR) throw new Error(`Media catalog requires Content-Kit ${CURRENT_CONTENT_KIT_MAJOR}.`);
   if (!String(catalog.content_version || '').trim()) throw new Error('Media catalog requires content_version.');
   if (!Array.isArray(catalog.books) || !catalog.books.length) throw new Error('Media catalog requires at least one book.');
@@ -244,10 +261,6 @@ function languageLabel(model, language) {
   const entry = model.registry[language];
   return entry?.nativeName || entry?.name || language;
 }
-
-// Source: js/content-kit-v4-version.js
-// Human-approved major; generated minor identifies this reviewed contract revision.
-const CONTENT_KIT_V4_VERSION = '4.20261121-120000';
 
 // Source: js/player/collection-contracts.js
 const VERSE_CATALOG_HEADERS = Object.freeze(['language', 'content_type', 'content_url']);
@@ -1298,7 +1311,7 @@ async function readCollectionTextFromDirectory(rootHandle, url) {
 const KIT_API = 4;
 const KIT_VERSION = CONTENT_KIT_V4_VERSION;
 // The browser bundle replaces this marker with a reproducible hash of its canonical sources.
-const KIT_BUILD = '305dd82e30cd';
+const KIT_BUILD = '17b2e2ec4f99';
 const VERSE_LOCKED = Object.freeze(['cid', 'snum', 'sid', 'chapter_name']);
 const MEDIA_EXTENSIONS = Object.freeze({ mp3: 'audio', m4a: 'audio', ogg: 'audio', opus: 'audio', wav: 'audio', png: 'image', jpg: 'image', jpeg: 'image', webp: 'image', gif: 'image', svg: 'image', mp4: 'video', webm: 'video', pdf: 'asset' });
 const collectionCaches = new WeakMap();
@@ -1458,7 +1471,7 @@ async function usage(workspace, media, target, { resolveVariant = null, experien
 }
 async function openMedia(readText) {
   if (typeof readText !== 'function') throw kitError('openMedia requires a readText(logicalPath) function.');
-  let catalog; try { catalog = normalizeMediaCatalog(JSON.parse(await readText('catalog.json'))); } catch (error) { throw kitError(error.message, { path: 'catalog.json' }); }
+  let catalog; try { catalog = normalizeMediaCatalog(JSON.parse(await readText('catalog.json'))); } catch (error) { throw kitError(error.message, { path: 'catalog.json', code: error.code, minimumKitVersion: error.minimumKitVersion }); }
   const minimumKitVersion = catalog.minimum_kit_version || catalog.content_kit_version;
   if (compareKitVersions(minimumKitVersion, KIT_VERSION) > 0) throw kitError(`Media requires Content-Kit ${minimumKitVersion}; this app has ${KIT_VERSION}.`, { path: 'catalog.json', code: 'KIT_UPDATE_REQUIRED' });
   const fileIndex = new Map(); const inventoryParts = [];

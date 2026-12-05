@@ -56,6 +56,11 @@ test('invalid mounts and legacy schemas fail', () => {
   assert.throws(() => normalizeMediaCatalog({ ...catalog, content_kit_version: '3.0' }), /Content-Kit 4/);
 });
 
+test('a newer required kit blocks media before it is opened', () => {
+  assert.throws(() => normalizeMediaCatalog({ ...catalog, minimum_kit_version: '4.99999999-999999' }), (error) => error.code === 'KIT_UPDATE_REQUIRED');
+  assert.doesNotThrow(() => normalizeMediaCatalog(catalog));
+});
+
 test('remote source checks its catalog once per app session and refreshes only when asked', async () => {
   const requests = [];
   const source = new RemoteMediaSource({

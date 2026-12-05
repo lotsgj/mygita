@@ -114,11 +114,19 @@ async function catalogResponse(request) {
   const cache = await caches.open(MEDIA_CACHE);
   const key = new URL(request.url);
   key.searchParams.delete('check');
+  key.searchParams.delete('kit');
   try {
     const response = await fetch(request, { cache: 'no-store' });
     if (!response.ok) throw new Error(`Catalog request failed: ${response.status}`);
     // Do not replace a usable catalog with a malformed server response.
-    await response.clone().json();
+    const catalog = await response.clone().json();
+    const kit = new URL(request.url).searchParams.get('kit');
+    const parseVersion = (value) => /^(\d+)\.(\d{8}-\d{6})$/.exec(String(value || ''));
+    const minimum = catalog.minimum_kit_version ? parseVersion(catalog.minimum_kit_version) : null;
+    const current = kit ? parseVersion(kit) : null;
+    // Pass incompatible catalogs to the player to show the required-update UI,
+    // while preserving the last compatible offline catalog.
+    if (catalog.minimum_kit_version && (!minimum || !current || Number(minimum[1]) > Number(current[1]) || (minimum[1] === current[1] && minimum[2] > current[2]))) return response;
     await cache.put(key.href, response.clone());
     return response;
   } catch (error) {

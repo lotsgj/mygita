@@ -22,6 +22,7 @@ const sources = [
   'js/events/clarity-adapter.js',
   'js/events/google-analytics-adapter.js',
   'js/events/sentry-adapter.js',
+  'js/content-kit-v4-version.js',
   'js/pwa.js',
   'js/shared/about-dialog.js',
   'js/media-contract.js',

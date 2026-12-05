@@ -1,6 +1,17 @@
 export const MEDIA_NAMESPACES = Object.freeze(['book', 'audio', 'image', 'video', 'deck', 'docs', 'registry']);
 export const CURRENT_MEDIA_SCHEMA_VERSION = 4;
 export const CURRENT_CONTENT_KIT_MAJOR = 4;
+import { CONTENT_KIT_V4_VERSION } from './content-kit-v4-version.js';
+
+export function compareContentKitVersions(left, right) {
+  const parse = (value) => {
+    const match = /^(\d+)\.(\d{8}-\d{6})$/.exec(String(value || ''));
+    if (!match) throw Object.assign(new Error(`Invalid Content-Kit version: ${value || '(empty)'}.`), { code: 'INVALID_KIT_VERSION' });
+    return [Number(match[1]), match[2]];
+  };
+  const a = parse(left); const b = parse(right);
+  return a[0] - b[0] || a[1].localeCompare(b[1]);
+}
 
 const NAMESPACE_SET = new Set(MEDIA_NAMESPACES);
 
@@ -44,6 +55,9 @@ function validateLocalFolder(value) {
 function kitMajor(value) { return Number(String(value || '').split('.')[0]); }
 
 export function normalizeMediaCatalog(catalog, { catalogRoot = '' } = {}) {
+  if (catalog?.minimum_kit_version && compareContentKitVersions(catalog.minimum_kit_version, CONTENT_KIT_V4_VERSION) > 0) {
+    throw Object.assign(new Error('Please update App to continue.'), { code: 'KIT_UPDATE_REQUIRED', minimumKitVersion: catalog.minimum_kit_version });
+  }
   if (!catalog || kitMajor(catalog.content_kit_version) !== CURRENT_CONTENT_KIT_MAJOR) throw new Error(`Media catalog requires Content-Kit ${CURRENT_CONTENT_KIT_MAJOR}.`);
   if (!String(catalog.content_version || '').trim()) throw new Error('Media catalog requires content_version.');
   if (!Array.isArray(catalog.books) || !catalog.books.length) throw new Error('Media catalog requires at least one book.');

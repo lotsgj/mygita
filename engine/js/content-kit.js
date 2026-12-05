@@ -174,7 +174,7 @@ export async function usage(workspace, media, target, { resolveVariant = null, e
 }
 export async function openMedia(readText) {
   if (typeof readText !== 'function') throw kitError('openMedia requires a readText(logicalPath) function.');
-  let catalog; try { catalog = normalizeMediaCatalog(JSON.parse(await readText('catalog.json'))); } catch (error) { throw kitError(error.message, { path: 'catalog.json' }); }
+  let catalog; try { catalog = normalizeMediaCatalog(JSON.parse(await readText('catalog.json'))); } catch (error) { throw kitError(error.message, { path: 'catalog.json', code: error.code, minimumKitVersion: error.minimumKitVersion }); }
   const minimumKitVersion = catalog.minimum_kit_version || catalog.content_kit_version;
   if (compareKitVersions(minimumKitVersion, KIT_VERSION) > 0) throw kitError(`Media requires Content-Kit ${minimumKitVersion}; this app has ${KIT_VERSION}.`, { path: 'catalog.json', code: 'KIT_UPDATE_REQUIRED' });
   const fileIndex = new Map(); const inventoryParts = [];

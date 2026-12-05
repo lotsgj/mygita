@@ -194,7 +194,8 @@ function syncAnalyticsIdentity(profile) {
 }
 
 function showOnly(id) {
-  ['profile-setup', 'profile-selection', 'diksoochi', 'journey-details', 'loading', 'error', 'data-chooser', 'app'].forEach((name) => {
+  if (pwa.requiredUpdate) id = 'required-update';
+  ['profile-setup', 'profile-selection', 'diksoochi', 'journey-details', 'loading', 'error', 'data-chooser', 'required-update', 'app'].forEach((name) => {
     document.getElementById(name).hidden = name !== id;
   });
 }
@@ -1068,6 +1069,7 @@ async function startRequestedExperience() {
     if (coreStarted) hydratePlayer(dataset);
     else await startPlayer(dataset, experience);
   } catch (error) {
+    if (error?.code === 'KIT_UPDATE_REQUIRED') { pwa.requireUpdate(error.minimumKitVersion); showOnly('required-update'); return; }
     emitEvent('data_load_failed', {
       context: { experience: play, language: requestedLanguage || state.activeProfile.contentLanguage },
       details: { source: 'automatic' }
@@ -1101,7 +1103,7 @@ async function checkForMediaUpdates({ force = false } = {}) {
   if (!force && checkedAt && Date.now() - checkedAt < MEDIA_CHECK_INTERVAL_MS) return;
   if (mediaCheckPromise) return mediaCheckPromise;
   mediaCheckPromise = collectionSource.checkForMediaUpdates([state.dataset.contentSource.bookId])
-    .then(() => recordMediaCheck()).catch(() => {}).finally(() => { mediaCheckPromise = null; });
+    .then(() => recordMediaCheck()).catch((error) => { if (error?.code === 'KIT_UPDATE_REQUIRED') { pwa.requireUpdate(error.minimumKitVersion); showOnly('required-update'); } }).finally(() => { mediaCheckPromise = null; });
   return mediaCheckPromise;
 }
 
@@ -1849,6 +1851,7 @@ renderExperienceCards();
 renderProductPills();
 bindEvents();
 versionHistoryStore.recordSeen(appVersion).catch(() => {});
+if (pwa.restoreRequiredUpdate()) showOnly('required-update');
 pwa.start();
 checkPlayerVersion().then(async (current) => {
   if (!current) return;

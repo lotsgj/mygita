@@ -126,7 +126,7 @@ assert.equal(assetManifest.precache.some((name) => name.startsWith('products/') 
   try { await page.locator('.verse-chant-panels').waitFor(); }
   catch (error) {
     const visible = await page.locator('body > section:not([hidden]), body > main:not([hidden]), #app:not([hidden]), #error-view:not([hidden])').evaluateAll((elements) => elements.map((element) => `${element.id || element.tagName}:${element.textContent.trim().slice(0, 220)}`));
-    throw new Error(`Sukta experience did not open: ${visible.join(' | ')}; runtime errors: ${errors.join(' | ')}`, { cause: error });
+    throw new Error(`Sukta experience did not open: ${visible.join(' | ')}; media error: ${await page.locator('#file-error').textContent()}; runtime errors: ${errors.join(' | ')}`, { cause: error });
   }
   assert.match(page.url(), /[?&]product=sukta/);
   await page.goto(`${base}?product=bhagavad-gita&play=gita-chant&sid=2.47`, { waitUntil: 'networkidle' });

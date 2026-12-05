@@ -1,4 +1,5 @@
 import { manifestFileHash, normalizeMediaCatalog, resolveRemoteMediaUrl, safeMediaPath, selectMediaMount, validateBookManifest } from './media-contract.js';
+import { CONTENT_KIT_V4_VERSION } from './content-kit-v4-version.js';
 
 export { safeMediaPath, validateBookManifest } from './media-contract.js';
 export function validateMediaCatalog(catalog, options) { return normalizeMediaCatalog(catalog, options); }
@@ -28,6 +29,7 @@ export class RemoteMediaSource {
   catalogUrl() {
     const url = new URL(this.catalogPath, this.rootUrl);
     url.searchParams.set('mgc', '1');
+    url.searchParams.set('kit', CONTENT_KIT_V4_VERSION);
     url.searchParams.set('check', String(Date.now()));
     return url.href;
   }

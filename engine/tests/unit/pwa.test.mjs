@@ -10,6 +10,28 @@ function element() {
   };
 }
 
+test('required update persists offline and retries after reconnecting', async () => {
+  const elements = new Map(['pwa-update-notice', 'pwa-status-notice', 'pwa-update-action', 'pwa-update-dismiss', 'pwa-status-message', 'required-update-action', 'required-update-status'].map((id) => [id, element()]));
+  const storage = new Map();
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { addEventListener() {} } });
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { addEventListener() {}, getElementById: (id) => elements.get(id), querySelectorAll: () => [] } });
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: false, serviceWorker: { controller: {} } } });
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: (key) => storage.delete(key) } });
+  const { PwaManager } = await import('../../js/pwa.js');
+  const manager = new PwaManager({ appVersion: '1.1' });
+  manager.requireUpdate('4.99999999-999999');
+  assert.match(elements.get('required-update-status').textContent, /internet/i);
+  const reopened = new PwaManager({ appVersion: '1.1' });
+  assert.equal(reopened.restoreRequiredUpdate(), true);
+  await reopened.retryRequiredUpdate();
+  assert.match(elements.get('required-update-status').textContent, /internet/i);
+  navigator.onLine = true;
+  let activated = false;
+  reopened.registration = { waiting: { postMessage() { activated = true; } } };
+  await reopened.retryRequiredUpdate();
+  assert.equal(activated, true);
+});
+
 test('PWA update lifecycle deduplicates notice events and confirms installation after reload', async () => {
   const elements = new Map([
     ['pwa-update-notice', element()], ['pwa-status-notice', element()], ['pwa-update-action', element()],
