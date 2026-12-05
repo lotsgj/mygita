@@ -17,6 +17,7 @@ Updated 2026-11-09 · Codex · Sampada: docs/design/sampada.md §23 · ADR: 007
 - [x] Acharya portrait contributor contract — W-0027
 
 ## Open
+- MA-27 · accepted · Kit `4.20261205-125814` implemented and verified locally; release pending. `readItems` fields supply `name`, `label`, `editable`, `type` and `required`, with required flags matching `checkFile`; `media-path` denotes a logical reference, not necessarily an asset or an automatically safe binary replacement. `planItemMutation` changes a collection item's row but does not write asset bytes; caller stages the asset, checks references and publishes inventory/hash changes. `deck_url` refers to a JSON descriptor. Source meaning fields are multiline. Verse metadata uses `verse-details` (`name`, `short_name`, `description`) for the current runtime; other collection metadata uses `ck4-collection-metadata` (`title`, `short_name`, `description`, `attribution`); no normalization/migration is implied. `chapter_name` is no longer in canonical `VERSE_LOCKED`, but is protected for legacy masters — W-0032.
 - MA-25 · accepted · Book chapter registry with explicit language declarations, canonical chapter validation and player join; migrated Media regression complete locally, coordinated release pending — W-0031.
 - Exact existing-content migration IDs and verification report are implementation outputs, not runtime legacy mappings.
 - Media Admin can now implement item and collection-field editing against `collections(media, bookId)`, the shared contract bundle, canonical tree, validation and safe publication workflow.
@@ -44,6 +45,10 @@ Updated 2026-11-09 · Codex · Sampada: docs/design/sampada.md §23 · ADR: 007
 1. Add editable chapter contracts and validation; accept when registry fixtures detect missing, duplicate and unknown chapters.
 2. Join chapter names and order in the player while retaining old Media support; accept when current and migrated fixtures render correctly.
 3. Rebuild bundles and test; accept when the Kit can be handed to Claude for local Media migration and coordinated verification.
+
+### W-0032 plan — editor field descriptions
+1. Add contract-owned English labels and required flags to every `readItems` field, aligning their types and required flags with `checkFile`; accept when representative CSV, JSON and asset fields are covered by tests.
+2. Clarify media-path replacement and verse metadata, preserve legacy master safety, rebuild bundles and test; accept when the hand-off states the supported APIs and limitations.
 
 ### W-0030 plan — contributor and runtime hardening
 1. Replace live contributor-ID assertions with role/registry contract checks; make ordered voice lists validate, resolve and produce complete credits. Accept when current Media and multi-voice fixtures pass without historical IDs.
@@ -88,3 +93,4 @@ Updated 2026-11-09 · Codex · Sampada: docs/design/sampada.md §23 · ADR: 007
 - 2026-11-21 W-0030 completed ordered contributor voices and credits, non-fatal portrait diagnostics with publish blocking, JSON deck rendition support, and immutable-Media resolver/configuration caches (Codex)
 - 2026-12-05 W-0031 adds chapter registry contracts and player joins in Kit 4.20261205-120000; migrated Media and release verification remain pending (Codex)
 - 2026-12-05 W-0031 joint verification passes against Claude's migrated Media; English/Kannada names and order match the previous Media, and release remains pending (Codex)
+- 2026-12-05 W-0032 implements field descriptions and required flags in Kit 4.20261205-125814; release pending (Codex)

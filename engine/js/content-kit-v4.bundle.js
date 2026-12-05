@@ -4,7 +4,7 @@
 
 // Source: js/content-kit-v4-version.js
 // Human-approved major; generated minor identifies this reviewed contract revision.
-const CONTENT_KIT_V4_VERSION = '4.20261205-120000';
+const CONTENT_KIT_V4_VERSION = '4.20261205-125814';
 
 // Source: js/content-kit-v4.js
 // Content-Kit 4: pure variant contracts, resolution, coverage and plan shapes.
@@ -13,7 +13,7 @@ const CONTENT_KIT_V4_VERSION = '4.20261205-120000';
 const KIT_API = 4;
 const KIT_VERSION = CONTENT_KIT_V4_VERSION;
 // The standalone bundle replaces this marker with a reproducible source hash.
-const KIT_BUILD = '36325d290c14';
+const KIT_BUILD = '5cb838fc44dc';
 
 const attribute = (type, options = {}) => Object.freeze({ type, ...options });
 const part = (representation, key, semanticAttributes = [], renditionAttributes = [], options = {}) => Object.freeze({

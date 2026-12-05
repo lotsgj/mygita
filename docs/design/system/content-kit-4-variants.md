@@ -23,6 +23,14 @@ Books declare chapter files in their manifest as `chapters: { structural, locali
 
 The Kit checks unique chapter IDs and positive unique ordering, known languages and chapter references, and verse membership. Missing translations are allowed. A chapter with no verse or a verse with an unknown chapter blocks publication. Renaming a chapter changes one row in its language file.
 
+## Editor field descriptions
+
+For an inventoried file, `readItems(file, text).fields` supplies each field's `name`, English `label`, `editable`, `type` and `required`. Required reflects the same field rule used by `checkFile`; cross-file checks remain the responsibility of `checkSave` and publication validation. Fields may also have types such as `json`, `ms`, `hash`, `enum` or `external-url`, so consumers must handle unsupported types safely. Generated or otherwise read-only files expose no editable fields.
+
+`media-path` identifies a logical reference; it does not by itself say the target is a binary asset. For example, `deck_url` points to a JSON deck descriptor. `planItemMutation` can update a collection item's path but does not write binary content, rebuild the inventory, or validate segment timings. A caller staging replacement bytes must check whether the path is shared, include the changed asset and inventory/hash updates, revalidate any timing bindings and publish in the established order. A new path avoids changing other references; reuse a path only when updating every reference is intentional.
+
+Verse collection metadata currently uses the `verse-details` fields `name`, `short_name` and `description`, which the verse runtime expects. Other collection metadata uses `ck4-collection-metadata` with `title`, `short_name`, `description` and `attribution`. Editors must use each file's declared contract; unifying these shapes requires a separate migration.
+
 ## Attributes and renditions
 
 Semantic attributes include ordered languages, voice, mode, theme and subtitles. `voice` is an ordered comma-separated contributor-ID list: lead first, then the remaining credited people. A preference for any listed contributor matches the recording; a contributor's registry role does not constrain that match. Variant-side `any` is a wildcard fallback ranked below an exact match. Preference-side `any` means the caller is indifferent to that attribute; defaults and later tie-breakers decide. `none` has no value and is eligible only when explicitly requested, explicitly listed as a fallback, or the caller is indifferent. It is a scalar sentinel and cannot appear inside an ordered list. An omitted attribute does not apply to the part.

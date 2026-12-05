@@ -159,3 +159,7 @@ Tests: 101 unit, 30 contract, 6 engine, 6 Gita and 2 Sukta tests pass; platform,
 ## W-0031 · 2026-12-05 · Codex · S-23 · Migrated Media verification
 Changed: adjusted chapter and bundle tests to select files by contract and support both current and migrated Media layouts.
 Tests: 101 unit, 30 contract, 6 engine, 6 Gita, 2 Sukta, Media parity and all four browser regressions pass against migrated Media. Prior preparatory engine rejects new Media; current engine loads all three prior books. English/Kannada chapter names and order match prior masters.
+
+## W-0032 · 2026-12-05 · Codex · S-23 · Editor field descriptions
+Changed: Kit `4.20261205-125814` returns labels and required flags from `readItems`, aligns source meaning fields to multiline and preserves legacy chapter locking; documented media-path and verse metadata behavior.
+Tests: unit 102/102, contract 30/30, Gita 6/6, Sukta 2/2 and platform browser pass; release pending.

@@ -35,6 +35,25 @@ const changedLines = (before, after) => {
 };
 const hashText = async (text) => createHash('sha256').update(text).digest('hex');
 
+test('editor field descriptions expose labels, required flags and consistent validation', () => {
+  const file = { path: 'book/test/verses/master_sa.csv', contract: 'source-master' };
+  const text = 'cid#snum#sid#shloka_raw#shloka#word_by_word#meaning#word_by_word_meaning\n1#1#1.1#raw#verse#words#meaning#details\n';
+  const fields = Object.fromEntries(readItems(file, text).fields.map((entry) => [entry.name, entry]));
+  assert.deepEqual(fields.sid, { name: 'sid', label: 'Verse ID', editable: false, type: 'text', required: true });
+  assert.equal(fields.shloka_raw.label, 'Original shloka');
+  assert.equal(fields.meaning.type, 'multiline');
+  assert.equal(fields.meaning.required, false);
+  assert.equal(fields.word_by_word_meaning.label, 'Word-by-word meaning');
+  assert.deepEqual(checkFile(file, text.replace('#words#meaning#', '#words#first\\nsecond#')), []);
+  const chapter = { path: 'book/test/registry/chapters_en.csv', contract: 'book-chapter-names' };
+  assert.equal(readItems(chapter, 'cid#name\n1#First\n').fields.find((entry) => entry.name === 'name').required, true);
+  assert.ok(checkFile(chapter, 'cid#name\n1#\n').some((problem) => problem.field === 'name'));
+  const runtime = { path: 'book/test/runtime/registry/verses/master_sa.csv', contract: 'source-master' };
+  assert.ok(readItems(runtime, text).fields.every((entry) => entry.editable === false));
+  assert.throws(() => updateItem(runtime, text, '1.1', { meaning: 'changed' }), /read-only/);
+  assert.equal(readItems({ path: 'deck/test.json', contract: 'deck' }, '{}').fields[0].required, true);
+});
+
 test('chapter registries render Gita and both Sukta books from migrated master fixtures', async () => {
   const media = await openMedia(readText); const workspace = await localWorkspace();
   for (const [bookId, productId, experienceId] of [['bhagavad-gita', 'bhagavad-gita', 'gita-chant'], ['ganesha-atharva', 'sukta', 'sukta-chant'], ['purusha-sukta', 'sukta', 'sukta-chant']]) {

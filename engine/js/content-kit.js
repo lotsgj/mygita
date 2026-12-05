@@ -15,7 +15,9 @@ export const KIT_API = 4;
 export const KIT_VERSION = CONTENT_KIT_V4_VERSION;
 // The browser bundle replaces this marker with a reproducible hash of its canonical sources.
 export const KIT_BUILD = 'source';
-const VERSE_LOCKED = Object.freeze(['cid', 'snum', 'sid', 'chapter_name']);
+const VERSE_LOCKED = Object.freeze(['cid', 'snum', 'sid']);
+const FIELD_LABELS = Object.freeze({ cid: 'Chapter ID', snum: 'Verse number', sid: 'Verse ID', shloka_raw: 'Original shloka', shloka: 'Shloka', word_by_word: 'Word by word', transliteration: 'Transliteration', meaning: 'Meaning', word_by_word_meaning: 'Word-by-word meaning', chapter_name: 'Chapter name', alt_text: 'Alternative text', short_name: 'Short name', image_url: 'Image', audio_url: 'Audio', deck_url: 'Deck', content_url: 'Content file', collection_id: 'Collection ID', variant_id: 'Variant ID', contributor_id: 'Contributor ID', portrait_url: 'Portrait', json: 'JSON', path: 'Path', media_type: 'Media type' });
+function fieldLabel(name) { return FIELD_LABELS[name] || String(name).replace(/_/g, ' ').replace(/^./, (value) => value.toUpperCase()); }
 const MEDIA_EXTENSIONS = Object.freeze({ mp3: 'audio', m4a: 'audio', ogg: 'audio', opus: 'audio', wav: 'audio', png: 'image', jpg: 'image', jpeg: 'image', webp: 'image', gif: 'image', svg: 'image', mp4: 'video', webm: 'video', pdf: 'asset' });
 const collectionCaches = new WeakMap();
 const experienceCaches = new WeakMap();
@@ -41,7 +43,7 @@ const CONTRACTS = Object.freeze({
   'runtime-image-registry': csv('runtime-image-registry', 'runtime', null, ['collection_id'], ['collection_id'], { headerRule: 'localized-images', editable: false, generated: true }),
   'runtime-text-registry': csv('runtime-text-registry', 'runtime', null, ['collection_id'], ['collection_id'], { headerRule: 'localized-text', editable: false, generated: true }),
   'runtime-deck-registry': csv('runtime-deck-registry', 'runtime', DECK_REGISTRY_HEADERS, ['collection_id'], undefined, { editable: false, generated: true }),
-  'source-master': csv('source-master', 'master', CHAPTER_SOURCE_MASTER_HEADERS, ['sid'], VERSE_LOCKED, { entityType: 'verse', views: ['chapters'], fields: { shloka_raw: field('multiline'), shloka: field('multiline'), word_by_word: field('multiline') } }),
+  'source-master': csv('source-master', 'master', CHAPTER_SOURCE_MASTER_HEADERS, ['sid'], VERSE_LOCKED, { entityType: 'verse', views: ['chapters'], fields: { shloka_raw: field('multiline'), shloka: field('multiline'), word_by_word: field('multiline'), meaning: field('multiline'), word_by_word_meaning: field('multiline') } }),
   'localized-master': csv('localized-master', 'master', CHAPTER_LOCALIZED_MASTER_HEADERS, ['sid'], VERSE_LOCKED, { entityType: 'verse', views: ['chapters'], fields: { transliteration: field('multiline'), meaning: field('multiline'), word_by_word_meaning: field('multiline') } }),
   'verse-details': csv('verse-details', 'details', VERSE_LOCALIZED_REGISTRY_HEADERS, ['collection_id']),
   'verse-catalog': csv('verse-catalog', 'catalog', VERSE_CATALOG_HEADERS, ['language', 'content_type'], undefined, { references: [{ field: 'content_url', target: 'file' }] }),
@@ -72,7 +74,7 @@ const contributorRegistryHeaderRule = (headers) => {
 };
 const headerMatchesEither = (legacy, current) => (headers) => [legacy, current].some((expected) => headers.join('#') === expected.join('#'));
 const HEADER_RULES = Object.freeze({ composition: compositionHeaderRule, contributors: contributorRegistryHeaderRule, 'source-master': headerMatchesEither(SOURCE_MASTER_HEADERS, CHAPTER_SOURCE_MASTER_HEADERS), 'localized-master': headerMatchesEither(LOCALIZED_MASTER_HEADERS, CHAPTER_LOCALIZED_MASTER_HEADERS), 'localized-images': localizedRegistryHeaderRule('images'), 'localized-text': localizedRegistryHeaderRule('text') });
-export function describe() { return Object.freeze({ api: KIT_API, version: KIT_VERSION, build: KIT_BUILD, contracts: CONTRACTS }); }
+export function describe() { return Object.freeze({ api: KIT_API, version: KIT_VERSION, build: KIT_BUILD, contracts: CONTRACTS, fieldLabels: FIELD_LABELS }); }
 function kitError(message, details = {}) { return Object.assign(new Error(message), details); }
 function manifestPaths(manifest) { return (manifest.files || []).map((entry) => safeMediaPath(typeof entry === 'string' ? entry : entry.path)); }
 function parseKitVersion(version) {
@@ -88,6 +90,7 @@ function compareKitVersions(left, right) {
 function contractFor(file) { const contract = CONTRACTS[file?.contract]; if (!contract) throw kitError(`${file?.path || 'This file'} has no declared Content-Kit contract.`, { path: file?.path }); return contract; }
 function expectedHeaders(contract) { return HEADER_RULES[contract.id] || contract.headers || HEADER_RULES[contract.headerRule]; }
 function fieldDeclaration(contract, name) { return contract.fields[name] || contract.fieldPatterns?.find((entry) => new RegExp(entry.pattern).test(name))?.declaration || field('text'); }
+function fileEditable(file, contract) { return contract.editable && !contract.generated && file?.editable !== false && file?.generated !== true && !String(file?.path || '').includes('/runtime/'); }
 function keyOf(contract, row) { const key = contract.id === 'composition' && row.order ? ['sid', 'order'] : contract.key; return key.map((field) => row[field]).join(':'); }
 function labelOf(contract, row) { return (contract.key.includes('order') || (contract.id === 'composition' && row.order)) ? `${row.sid} #${row.order}` : keyOf(contract, row); }
 function linesOf(text) { const source = String(text ?? ''); const bom = source.startsWith('\uFEFF') ? '\uFEFF' : ''; const parts = source.slice(bom.length).split(/(\r\n|\n|\r)/); const lines = []; for (let index = 0; index < parts.length; index += 2) lines.push({ text: parts[index], end: parts[index + 1] || '' }); const nonempty = lines.map((line, index) => line.text.length ? index : -1).filter((index) => index >= 0); return { bom, lines, headerLine: nonempty[0], rowLines: nonempty.slice(1) }; }
@@ -525,22 +528,22 @@ export function mutationSnapshot(media, plan) {
 
 export function readItems(file, text, { view = '' } = {}) {
   const contract = contractFor(file);
-  if (contract.format === 'asset') return Object.freeze({ fields: Object.freeze([{ name: 'path', editable: false, type: 'path' }]), items: Object.freeze([{ key: file.path, label: file.path, values: { path: file.path, media_type: MEDIA_EXTENSIONS[file.path.split('.').pop()?.toLowerCase()] || 'asset' }, problems: [] }]) });
-  if (contract.format === 'json') { try { JSON.parse(text); } catch (error) { throw kitError(`${file.path} is not valid JSON: ${error.message}`, { path: file.path }); } return Object.freeze({ fields: Object.freeze([{ name: 'json', editable: contract.editable, type: 'json' }]), items: Object.freeze([{ key: file.path, label: file.path, values: { json: String(text) }, problems: [] }]) }); }
+  if (contract.format === 'asset') return Object.freeze({ fields: Object.freeze([{ name: 'path', label: fieldLabel('path'), editable: false, type: 'path', required: true }]), items: Object.freeze([{ key: file.path, label: file.path, values: { path: file.path, media_type: MEDIA_EXTENSIONS[file.path.split('.').pop()?.toLowerCase()] || 'asset' }, problems: [] }]) });
+  if (contract.format === 'json') { try { JSON.parse(text); } catch (error) { throw kitError(`${file.path} is not valid JSON: ${error.message}`, { path: file.path }); } return Object.freeze({ fields: Object.freeze([{ name: 'json', label: fieldLabel('json'), editable: fileEditable(file, contract), type: 'json', required: true }]), items: Object.freeze([{ key: file.path, label: file.path, values: { json: String(text) }, problems: [] }]) }); }
   if (view && !contract.views.includes(view)) throw kitError(`${file.path} has no ${view} view.`, { path: file.path });
   const table = parseCsv(file, contract, text);
   if (view === 'chapters' && !table.headers.includes('chapter_name')) throw kitError(`${file.path} uses the book chapter registry.`, { path: file.path });
-  if (view === 'chapters') { const chapters = new Map(); for (const row of table.rows) { if (!chapters.has(row.cid)) chapters.set(row.cid, { key: row.cid, label: row.cid, values: { cid: row.cid, chapter_name: row.chapter_name }, problems: [] }); else if (chapters.get(row.cid).values.chapter_name !== row.chapter_name) chapters.get(row.cid).problems.push(`Chapter ${row.cid} has different chapter names.`); } return Object.freeze({ fields: Object.freeze([{ name: 'cid', editable: false, type: 'text' }, { name: 'chapter_name', editable: true, type: 'text' }]), items: Object.freeze([...chapters.values()]) }); }
-  const locked = contract.id === 'composition' && table.headers.includes('order') ? [...contract.locked, 'order'] : contract.locked;
-  return Object.freeze({ fields: Object.freeze(table.headers.map((name) => ({ name, editable: contract.editable && !locked.includes(name), type: fieldDeclaration(contract, name).type }))), items: Object.freeze(table.rows.map((row) => ({ key: keyOf(contract, row), label: labelOf(contract, row), values: row, problems: [] }))) });
+  if (view === 'chapters') { const chapters = new Map(); for (const row of table.rows) { if (!chapters.has(row.cid)) chapters.set(row.cid, { key: row.cid, label: row.cid, values: { cid: row.cid, chapter_name: row.chapter_name }, problems: [] }); else if (chapters.get(row.cid).values.chapter_name !== row.chapter_name) chapters.get(row.cid).problems.push(`Chapter ${row.cid} has different chapter names.`); } return Object.freeze({ fields: Object.freeze([{ name: 'cid', label: fieldLabel('cid'), editable: false, type: 'text', required: true }, { name: 'chapter_name', label: fieldLabel('chapter_name'), editable: true, type: 'text', required: false }]), items: Object.freeze([...chapters.values()]) }); }
+  const locked = [...contract.locked, ...(contract.id === 'composition' && table.headers.includes('order') ? ['order'] : []), ...(['source-master', 'localized-master'].includes(contract.id) && table.headers.includes('chapter_name') ? ['chapter_name'] : [])];
+  return Object.freeze({ fields: Object.freeze(table.headers.map((name) => { const declaration = fieldDeclaration(contract, name); return { name, label: fieldLabel(name), editable: fileEditable(file, contract) && !locked.includes(name), type: declaration.type, required: declaration.required === true }; })), items: Object.freeze(table.rows.map((row) => ({ key: keyOf(contract, row), label: labelOf(contract, row), values: row, problems: [] }))) });
 }
 
-function assertEditable(file, contract) { if (!contract.editable || contract.generated) throw kitError(`${file.path} is generated and cannot be edited directly.`, { path: file.path }); }
+function assertEditable(file, contract) { if (!fileEditable(file, contract)) throw kitError(`${file.path} is generated or read-only and cannot be edited directly.`, { path: file.path }); }
 export function updateItem(file, text, key, values, { view = '' } = {}) {
   const contract = contractFor(file); assertEditable(file, contract); if (contract.format === 'json') { JSON.parse(values?.json); return String(values.json); }
   const table = parseCsv(file, contract, text); const targets = table.rows.map((row, index) => ({ row, index })).filter(({ row }) => view === 'chapters' ? row.cid === key : keyOf(contract, row) === key); if (!targets.length) throw kitError(`${file.path} has no item ${key}.`, { path: file.path, key });
   if (view === 'chapters' && !table.headers.includes('chapter_name')) throw kitError(`${file.path} uses the book chapter registry.`, { path: file.path });
-  const locked = contract.id === 'composition' && table.headers.includes('order') ? [...contract.locked, 'order'] : contract.locked;
+  const locked = [...contract.locked, ...(contract.id === 'composition' && table.headers.includes('order') ? ['order'] : []), ...(['source-master', 'localized-master'].includes(contract.id) && table.headers.includes('chapter_name') ? ['chapter_name'] : [])];
   const editable = view === 'chapters' ? ['chapter_name'] : table.headers.filter((name) => !locked.includes(name)); const changes = Object.entries(values || {}).map(([field, value]) => [field, String(value ?? '').replace(/\r\n?/g, '\n')]);
   for (const [field, value] of changes) { if (!table.headers.includes(field) && !(view === 'chapters' && field === 'chapter_name')) throw kitError(`${field} is not a field of ${file.path}.`, { path: file.path, key, field }); if (!editable.includes(field) && targets.some(({ row }) => row[field] !== value)) throw kitError(`${field} cannot be changed here.`, { path: file.path, key, field }); }
   const parsed = linesOf(text); let changed = false; for (const { index } of targets) { const line = parsed.lines[parsed.rowLines[index]]; const fields = line.text.split('#'); for (const [field, value] of changes) { const column = table.headers.indexOf(field); if (!editable.includes(field) || decode(fields[column]) === value) continue; try { fields[column] = encode(value); } catch (error) { throw kitError(error.message, { path: file.path, key, field }); } changed = true; } line.text = fields.join('#'); }
