@@ -17,6 +17,7 @@ Updated 2026-11-09 · Codex · Sampada: docs/design/sampada.md §23 · ADR: 007
 - [x] Acharya portrait contributor contract — W-0027
 
 ## Open
+- MA-25 · accepted · Book chapter registry with explicit language declarations, canonical chapter validation and player join; MyGita fixtures complete, Media migration and joint verification pending — W-0031.
 - Exact existing-content migration IDs and verification report are implementation outputs, not runtime legacy mappings.
 - Media Admin can now implement item and collection-field editing against `collections(media, bookId)`, the shared contract bundle, canonical tree, validation and safe publication workflow.
 - MA-1 · done · Mutation plans for item, variant, default and collection changes — W-0021.
@@ -38,6 +39,11 @@ Updated 2026-11-09 · Codex · Sampada: docs/design/sampada.md §23 · ADR: 007
 - MA-21 · done · Variant `voice` is an ordered contributor-ID list; matching accepts any requested member, while contributor registry roles remain person-level — W-0030.
 - MA-11 · done · Deck rendition declares a browser-supported presentation format and resolves under device capability checks — W-0030.
 - MA-12 · done · Kit indexes variants/items and configured experience rows once per Media open; usage and resolver previews reuse them — W-0030.
+
+### W-0031 plan — book chapter registry
+1. Add editable chapter contracts and validation; accept when registry fixtures detect missing, duplicate and unknown chapters.
+2. Join chapter names and order in the player while retaining old Media support; accept when current and migrated fixtures render correctly.
+3. Rebuild bundles and test; accept when the Kit can be handed to Claude for local Media migration and coordinated verification.
 
 ### W-0030 plan — contributor and runtime hardening
 1. Replace live contributor-ID assertions with role/registry contract checks; make ordered voice lists validate, resolve and produce complete credits. Accept when current Media and multi-voice fixtures pass without historical IDs.
@@ -80,3 +86,4 @@ Updated 2026-11-09 · Codex · Sampada: docs/design/sampada.md §23 · ADR: 007
 - 2026-11-09 Tranche 3 published Media first and MyGita second; the exact MyGita deployment commit passed GitHub Actions (Codex)
 - 2026-11-19 MA-17 added optional contributor `portrait_url`, strict Acharya role/path/inventory/MIME validation, and logical portrait resolution; WebP and PNG are supported (Codex)
 - 2026-11-21 W-0030 completed ordered contributor voices and credits, non-fatal portrait diagnostics with publish blocking, JSON deck rendition support, and immutable-Media resolver/configuration caches (Codex)
+- 2026-12-05 W-0031 adds chapter registry contracts and player joins in Kit 4.20261205-120000; migrated Media and release verification remain pending (Codex)

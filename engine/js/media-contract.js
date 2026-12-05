@@ -138,6 +138,10 @@ export function validateBookManifest(manifest, expectedBookId = '') {
     for (const [part, declaration] of Object.entries(collection.parts || {})) requireDeclared(declaration.variants, `${collection.content_type}/${part} variants`);
   }
   const runtime = manifest.runtime_view || {};
+  if (manifest.chapters) {
+    requireDeclared(manifest.chapters.structural, 'chapter registry');
+    for (const [language, path] of Object.entries(manifest.chapters.localized || {})) requireDeclared(path, `${language} chapter names`);
+  }
   requireDeclared(runtime.verses?.catalog, 'runtime verse catalog');
   const masters = runtime.verses?.masters || {};
   if (!Object.keys(masters).length) throw new Error(`Book manifest ${id} requires verse masters.`);

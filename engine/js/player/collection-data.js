@@ -4,7 +4,7 @@ import {
   CONTEMPLATION_CATALOG_HEADERS, CONTEMPLATION_COMPOSITION_HEADERS, CONTEMPLATION_MASTER_HEADERS,
   DECK_CATALOG_HEADERS, DECK_COMPOSITION_HEADERS, DECK_REGISTRY_HEADERS,
   ILLUSTRATION_CATALOG_HEADERS, ILLUSTRATION_COMPOSITION_HEADERS, ILLUSTRATION_METADATA_HEADERS,
-  LOCALIZED_MASTER_HEADERS, MEDIA_COMPOSITION_HEADERS, SEQUENCE_HEADERS, SOURCE_MASTER_HEADERS,
+  LOCALIZED_MASTER_HEADERS, MEDIA_COMPOSITION_HEADERS, SEQUENCE_HEADERS, SOURCE_MASTER_HEADERS, CHAPTER_SOURCE_MASTER_HEADERS, CHAPTER_LOCALIZED_MASTER_HEADERS, CHAPTER_HEADERS, CHAPTER_NAME_HEADERS,
   STRUCTURAL_VERSE_REGISTRY_HEADERS, VERSE_CATALOG_HEADERS, VERSE_LOCALIZED_REGISTRY_HEADERS,
   compositionHeaderRule, localizedRegistryFields, localizedRegistryHeaderRule, localizedRegistryHeaders
 } from './collection-contracts.js';
@@ -36,6 +36,34 @@ export function encode(value) {
   const encoded = String(value ?? '').replace(/\r\n?/g, '\n').replace(/\n/g, '\\n');
   if (encoded.includes('#')) throw new Error('The # character is not allowed in collection data.');
   return encoded;
+}
+
+export function joinChapterRegistry(masterTables, chapterTable, chapterNames) {
+  const chapterIndex = new Map(); const orders = new Set();
+  for (const row of chapterTable.rows) {
+    if (!row.cid || chapterIndex.has(row.cid) || !/^[1-9]\d*$/.test(row.order) || orders.has(Number(row.order))) throw new Error(`Invalid chapter ID or order: ${row.cid}.`);
+    chapterIndex.set(row.cid, row); orders.add(Number(row.order));
+  }
+  const names = {};
+  for (const [language, table] of chapterNames) {
+    const rows = new Map();
+    for (const row of table.rows) {
+      if (!chapterIndex.has(row.cid) || rows.has(row.cid) || !String(row.name || '').trim() || /[\r\n]/.test(row.name)) throw new Error(`Invalid ${language} chapter name: ${row.cid}.`);
+      rows.set(row.cid, row.name);
+    }
+    names[language] = rows;
+  }
+  for (const [language, master] of Object.entries(masterTables)) {
+    const seen = new Set();
+    for (const row of master.rows) {
+      const chapter = chapterIndex.get(row.cid);
+      if (!chapter) throw new Error(`Verse ${row.sid} references unknown chapter ${row.cid}.`);
+      row.chapter_name = names[language]?.get(row.cid) || names.en?.get(row.cid) || row.cid;
+      row.chapter_order = Number(chapter.order);
+      seen.add(row.cid);
+    }
+    for (const cid of chapterIndex.keys()) if (!seen.has(cid)) throw new Error(`Chapter ${cid} has no verse in ${language}.`);
+  }
 }
 
 export function parseCollectionTable(text, expectedHeaders, label = 'collection data') {
@@ -533,7 +561,7 @@ export function normalizeCollectionData({ sa, en, kn, languageTables = null, seq
       snum: sourceRow.snum,
       sid: sourceRow.sid,
       source: {
-        chapterName: sourceRow.chapter_name,
+        chapterName: sourceRow.chapter_name, chapterOrder: sourceRow.chapter_order,
         shlokaRaw: sourceRow.shloka_raw,
         shloka: sourceRow.shloka,
         wordByWord: sourceRow.word_by_word,
@@ -803,9 +831,12 @@ export async function loadCollectionExperienceWithReader(experienceId, { text, r
   const collectionResources = experience.collectionResources?.[activeCollection] || {};
   const audioCompositionUrl = collectionResources.audio || catalogEntry(experienceCatalog, 'audio', experienceId);
   const imageCompositionUrl = collectionResources.images || catalogEntry(experienceCatalog, 'images', experienceId);
+  const chapterDeclaration = manifest?.chapters;
   const mastersAndSequence = Promise.all([
-    Promise.all(languages.map(async (language) => [language, await table(languageUrls[language], language === sourceLanguage ? MASTER_HEADERS.sa : LOCALIZED_MASTER_HEADERS)])),
-    sequenceUrl ? table(sequenceUrl, SEQUENCE_HEADERS) : null
+    Promise.all(languages.map(async (language) => [language, await table(languageUrls[language], language === sourceLanguage ? (chapterDeclaration ? CHAPTER_SOURCE_MASTER_HEADERS : MASTER_HEADERS.sa) : (chapterDeclaration ? CHAPTER_LOCALIZED_MASTER_HEADERS : LOCALIZED_MASTER_HEADERS))])),
+    sequenceUrl ? table(sequenceUrl, SEQUENCE_HEADERS) : null,
+    chapterDeclaration ? table(chapterDeclaration.structural, CHAPTER_HEADERS) : null,
+    chapterDeclaration ? Promise.all(Object.entries(chapterDeclaration.localized || {}).map(async ([language, path]) => [language, await table(path, CHAPTER_NAME_HEADERS)])) : []
   ]);
   const optionalCompositions = Promise.all([
     table(audioCompositionUrl, audioCompositionHeaders(experience)),
@@ -815,11 +846,14 @@ export async function loadCollectionExperienceWithReader(experienceId, { text, r
     contemplationCompositionUrl ? table(contemplationCompositionUrl, CONTEMPLATION_COMPOSITION_HEADERS) : null,
     mediaCompositionUrl ? table(mediaCompositionUrl, MEDIA_COMPOSITION_HEADERS) : null
   ]);
-  const [masters, sequence] = await mastersAndSequence;
+  const [masters, sequence, chapterTable, chapterNames] = await mastersAndSequence;
   const masterTables = Object.fromEntries(masters);
   const sa = masterTables[sourceLanguage];
   if (!sa) throw new Error(`Experience ${experienceId} does not define its source language ${sourceLanguage}.`);
   const languageTables = Object.fromEntries(Object.entries(masterTables).filter(([language]) => language !== sourceLanguage));
+  if (chapterTable) {
+    joinChapterRegistry(masterTables, chapterTable, chapterNames);
+  }
   const supportsTextFirst = !deckCompositionUrl && !illustrationCompositionUrl && !contemplationCompositionUrl && !mediaCompositionUrl;
   if (supportsTextFirst && typeof onCoreReady === 'function') {
     const aligned = (headers) => ({

@@ -4,8 +4,9 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import vm from 'node:vm';
-import { buildReferenceGraph, checkFile, checkSave, collections, configuredExperiences, contentTree, describe, insertItem, listProducts, mutationSnapshot, openMedia, openMediaSnapshot, planCollectionMutation, planDefaultMutation, planItemMutation, planMove, planVariantMutation, publish, readItems, removeItem, resolveContributorPortrait, updateItem, usage, validationRegistries } from '../../js/content-kit.js';
+import { buildReferenceGraph, checkFile, checkSave, collections, configuredExperiences, contentTree, describe, insertItem, listProducts, mutationSnapshot, openMedia, openMediaSnapshot, planCollectionMutation, planDefaultMutation, planItemMutation, planMove, planVariantMutation, publish, readItems, removeItem, resolveContributorPortrait, updateItem, usage, validationRegistries, validateChapterRegistry } from '../../js/content-kit.js';
 import { ATTRIBUTES, resolveVariant, validateVariant } from '../../js/content-kit-v4.js';
+import { loadMediaBookExperience } from '../../js/media-experience-adapter.js';
 
 const repoRoot = path.resolve(import.meta.dirname, '../../..');
 const mediaRoot = process.env.MYGITA_MEDIA_ROOT || path.resolve(repoRoot, '../media');
@@ -33,6 +34,56 @@ const changedLines = (before, after) => {
   return a.map((line, index) => (line === b[index] ? -1 : index)).filter((index) => index >= 0);
 };
 const hashText = async (text) => createHash('sha256').update(text).digest('hex');
+
+test('chapter registries render Gita and both Sukta books from migrated master fixtures', async () => {
+  const media = await openMedia(readText); const workspace = await localWorkspace();
+  for (const [bookId, productId, experienceId] of [['bhagavad-gita', 'bhagavad-gita', 'gita-chant'], ['ganesha-atharva', 'sukta', 'sukta-chant'], ['purusha-sukta', 'sukta', 'sukta-chant']]) {
+    const book = media.books.find((entry) => entry.id === bookId);
+    const manifest = structuredClone(book.manifest);
+    const root = `book/${bookId}/registry`;
+    const languages = bookId === 'bhagavad-gita' ? ['en', 'kn'] : ['sa', 'en', 'kn'];
+    manifest.chapters = { structural: `${root}/chapters.csv`, localized: Object.fromEntries(languages.map((language) => [language, `${root}/chapters_${language}.csv`])) };
+    const masters = new Set(Object.values(manifest.runtime_view.verses.masters));
+    const chapterNames = new Map();
+    for (const language of ['sa', 'en', 'kn']) {
+      const text = await readText(manifest.runtime_view.verses.masters[language]);
+      const entries = new Map();
+      for (const line of text.split('\n').slice(1).filter(Boolean)) { const fields = line.split('#'); if (!entries.has(fields[0])) entries.set(fields[0], fields[3]); }
+      chapterNames.set(language, entries);
+    }
+    const chapterIds = [...chapterNames.get('sa').keys()];
+    const source = {
+      books: new Map(),
+      async loadBook(id) { return id === bookId ? manifest : media.books.find((entry) => entry.id === id).manifest; },
+      async readText(path) {
+        if (path === manifest.chapters.structural) return `cid#order\n${chapterIds.map((id, index) => `${id}#${index + 1}`).join('\n')}\n`;
+        const language = languages.find((entry) => manifest.chapters.localized[entry] === path);
+        if (language) return `cid#name\n${[...chapterNames.get(language)].map(([id, name]) => `${id}#${name}`).join('\n')}\n`;
+        const text = await readText(path);
+        if (!masters.has(path)) return text;
+        return text.split('\n').map((line) => { const fields = line.split('#'); if (fields.length > 3) fields.splice(3, 1); return fields.join('#'); }).join('\n');
+      },
+      resolveMedia(path) { return path; }
+    };
+    const product = workspace.products.find((entry) => entry.id === productId);
+    const dataset = await loadMediaBookExperience(experienceId, { bookId, mediaSource: source, productText: async (path) => product.productText[path], collectionId: bookId });
+    assert.ok(dataset.rows.length, `${bookId} renders verses`);
+    assert.ok(dataset.rows.every((row) => row.source.chapterName && Number.isInteger(row.source.chapterOrder)), `${bookId} joins names and order`);
+    if (bookId === 'ganesha-atharva') assert.match(dataset.rows[0].source.chapterName, /गणेश/);
+  }
+});
+
+test('chapter registry validates verse membership, order, and localized names', () => {
+  const chapters = { rows: [{ cid: '1', order: '1' }, { cid: '2', order: '2' }] };
+  const masters = { sa: { rows: [{ cid: '1', sid: '1.1' }, { cid: '2', sid: '2.1' }] } };
+  const names = { en: { rows: [{ cid: '1', name: 'First' }] } };
+  assert.deepEqual(validateChapterRegistry({ chapters, masters, names, languages: ['sa', 'en'] }), []);
+  assert.ok(validateChapterRegistry({ chapters: { rows: [{ cid: '1', order: '1' }, { cid: '2', order: '1' }] }, masters, names, languages: ['en'] }).some((problem) => problem.field === 'order'));
+  assert.ok(validateChapterRegistry({ chapters, masters: { sa: { rows: [{ cid: '3', sid: '3.1' }] } }, names, languages: ['en'] }).some((problem) => /unknown chapter/.test(problem.message)));
+  assert.ok(validateChapterRegistry({ chapters, masters: { sa: { rows: [{ cid: '1', sid: '1.1' }] } }, names, languages: ['en'] }).some((problem) => /no verse/.test(problem.message)));
+  const file = { path: 'book/test/registry/chapters_en.csv', contract: 'book-chapter-names' };
+  assert.equal(updateItem(file, 'cid#name\n1#First\n2#Second\n', '1', { name: 'Renamed' }), 'cid#name\n1#Renamed\n2#Second\n');
+});
 
 function portraitMedia({ roles = 'acharya', portraitUrl = 'image/profile/acharya/jai-sadguru-1.webp', mimeType = 'image/webp', inventoried = true } = {}) {
   const fileIndex = new Map();

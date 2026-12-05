@@ -1,6 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMediaResourceReader, createMediaUrlResolver } from '../../js/media-experience-adapter.js';
+import { joinChapterRegistry } from '../../js/player/collection-data.js';
+
+test('chapter names join per language, fall back to English and retain registry order', () => {
+  const masters = Object.fromEntries(['sa', 'en', 'kn'].map((language) => [language, { rows: [{ cid: '2', sid: '2.1' }, { cid: '1', sid: '1.1' }] }]));
+  const chapters = { rows: [{ cid: '1', order: '1' }, { cid: '2', order: '2' }] };
+  joinChapterRegistry(masters, chapters, [['en', { rows: [{ cid: '1', name: 'First' }, { cid: '2', name: 'Second' }] }], ['kn', { rows: [{ cid: '1', name: 'ಮೊದಲ' }] }]]);
+  assert.equal(masters.sa.rows[0].chapter_name, 'Second');
+  assert.equal(masters.kn.rows[1].chapter_name, 'ಮೊದಲ');
+  assert.equal(masters.kn.rows[0].chapter_name, 'Second');
+  assert.equal(masters.en.rows[1].chapter_order, 1);
+  assert.throws(() => joinChapterRegistry({ sa: { rows: [{ cid: '3', sid: '3.1' }] } }, chapters, []), /unknown chapter/);
+});
 
 test('experience resources route explicit logical paths without legacy guessing', async () => {
   const calls = [];

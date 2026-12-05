@@ -22,6 +22,10 @@ export const SEQUENCE_HEADERS = Object.freeze(['position', 'cid', 'snum', 'sid']
 export const VERSE_LOCALIZED_REGISTRY_HEADERS = Object.freeze(['collection_id', 'name', 'short_name', 'description']);
 export const SOURCE_MASTER_HEADERS = Object.freeze(['cid', 'snum', 'sid', 'chapter_name', 'shloka_raw', 'shloka', 'word_by_word', 'meaning', 'word_by_word_meaning']);
 export const LOCALIZED_MASTER_HEADERS = Object.freeze(['cid', 'snum', 'sid', 'chapter_name', 'transliteration', 'meaning', 'word_by_word_meaning']);
+export const CHAPTER_SOURCE_MASTER_HEADERS = Object.freeze(SOURCE_MASTER_HEADERS.filter((name) => name !== 'chapter_name'));
+export const CHAPTER_LOCALIZED_MASTER_HEADERS = Object.freeze(LOCALIZED_MASTER_HEADERS.filter((name) => name !== 'chapter_name'));
+export const CHAPTER_HEADERS = Object.freeze(['cid', 'order']);
+export const CHAPTER_NAME_HEADERS = Object.freeze(['cid', 'name']);
 
 export function localizedRegistryHeaders(kind, languages = ['en', 'kn']) {
   const base = kind === 'images' ? IMAGE_REGISTRY_BASE_HEADERS : TEXT_REGISTRY_BASE_HEADERS;

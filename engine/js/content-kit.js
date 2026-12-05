@@ -5,7 +5,7 @@ import { CONTENT_KIT_V4_VERSION } from './content-kit-v4-version.js';
 import {
   AUDIO_CATALOG_HEADERS, AUDIO_CUE_HEADERS, AUDIO_CUE_PURPOSE_HEADERS, AUDIO_REGISTRY_HEADERS,
   CONTEMPLATION_CATALOG_HEADERS, CONTEMPLATION_MASTER_HEADERS, DECK_CATALOG_HEADERS, DECK_REGISTRY_HEADERS,
-  ILLUSTRATION_CATALOG_HEADERS, ILLUSTRATION_METADATA_HEADERS, LOCALIZED_MASTER_HEADERS,
+  ILLUSTRATION_CATALOG_HEADERS, ILLUSTRATION_METADATA_HEADERS, LOCALIZED_MASTER_HEADERS, CHAPTER_SOURCE_MASTER_HEADERS, CHAPTER_LOCALIZED_MASTER_HEADERS,
   MEDIA_COMPOSITION_HEADERS, SEQUENCE_HEADERS, SOURCE_MASTER_HEADERS, STRUCTURAL_VERSE_REGISTRY_HEADERS,
   VERSE_CATALOG_HEADERS, VERSE_LOCALIZED_REGISTRY_HEADERS, compositionHeaderRule, localizedRegistryHeaderRule
 } from './player/collection-contracts.js';
@@ -26,6 +26,8 @@ const csv = (id, role, headers, key, locked = key, extra = {}) => Object.freeze(
 const json = (id, role, { editable = true, generated = false, references = [], contentModel = 'single', entityType = role } = {}) => Object.freeze({ id, format: 'json', role, contentModel, entityType, key: Object.freeze(['path']), locked: Object.freeze([]), fields: Object.freeze({ json: Object.freeze({ type: 'json' }) }), views: Object.freeze([]), references: Object.freeze(references), editable, generated });
 
 const CONTRACTS = Object.freeze({
+  'book-chapters': csv('book-chapters', 'registry', ['cid', 'order'], ['cid'], ['cid'], { fields: { cid: field('text', { required: true }), order: field('number', { required: true }) } }),
+  'book-chapter-names': csv('book-chapter-names', 'registry', ['cid', 'name'], ['cid'], ['cid'], { fields: { cid: field('text', { required: true }), name: field('text', { required: true }) } }),
   'ck4-collection-registry': csv('ck4-collection-registry', 'registry', ['collection_id', 'contributors', 'license', 'source'], ['collection_id']),
   'ck4-defaults-registry': csv('ck4-defaults-registry', 'registry', ['collection_id', 'part', 'default_variant_id'], ['collection_id', 'part']),
   'ck4-variant-registry': csv('ck4-variant-registry', 'registry', null, ['collection_id', 'variant_id'], ['collection_id', 'variant_id']),
@@ -39,8 +41,8 @@ const CONTRACTS = Object.freeze({
   'runtime-image-registry': csv('runtime-image-registry', 'runtime', null, ['collection_id'], ['collection_id'], { headerRule: 'localized-images', editable: false, generated: true }),
   'runtime-text-registry': csv('runtime-text-registry', 'runtime', null, ['collection_id'], ['collection_id'], { headerRule: 'localized-text', editable: false, generated: true }),
   'runtime-deck-registry': csv('runtime-deck-registry', 'runtime', DECK_REGISTRY_HEADERS, ['collection_id'], undefined, { editable: false, generated: true }),
-  'source-master': csv('source-master', 'master', SOURCE_MASTER_HEADERS, ['sid'], VERSE_LOCKED, { entityType: 'verse', views: ['chapters'], fields: { shloka_raw: field('multiline'), shloka: field('multiline'), word_by_word: field('multiline') } }),
-  'localized-master': csv('localized-master', 'master', LOCALIZED_MASTER_HEADERS, ['sid'], VERSE_LOCKED, { entityType: 'verse', views: ['chapters'], fields: { transliteration: field('multiline'), meaning: field('multiline'), word_by_word_meaning: field('multiline') } }),
+  'source-master': csv('source-master', 'master', CHAPTER_SOURCE_MASTER_HEADERS, ['sid'], VERSE_LOCKED, { entityType: 'verse', views: ['chapters'], fields: { shloka_raw: field('multiline'), shloka: field('multiline'), word_by_word: field('multiline') } }),
+  'localized-master': csv('localized-master', 'master', CHAPTER_LOCALIZED_MASTER_HEADERS, ['sid'], VERSE_LOCKED, { entityType: 'verse', views: ['chapters'], fields: { transliteration: field('multiline'), meaning: field('multiline'), word_by_word_meaning: field('multiline') } }),
   'verse-details': csv('verse-details', 'details', VERSE_LOCALIZED_REGISTRY_HEADERS, ['collection_id']),
   'verse-catalog': csv('verse-catalog', 'catalog', VERSE_CATALOG_HEADERS, ['language', 'content_type'], undefined, { references: [{ field: 'content_url', target: 'file' }] }),
   'verse-registry': csv('verse-registry', 'registry', STRUCTURAL_VERSE_REGISTRY_HEADERS, ['collection_id'], undefined, { fields: { path: field('text') }, references: [{ field: 'catalog_url', target: 'file' }] }),
@@ -68,7 +70,8 @@ const contributorRegistryHeaderRule = (headers) => {
   return required.every((field, index) => headers[index] === field)
     && (headers.length === required.length || (headers.length === required.length + 1 && headers[3] === 'portrait_url'));
 };
-const HEADER_RULES = Object.freeze({ composition: compositionHeaderRule, contributors: contributorRegistryHeaderRule, 'localized-images': localizedRegistryHeaderRule('images'), 'localized-text': localizedRegistryHeaderRule('text') });
+const headerMatchesEither = (legacy, current) => (headers) => [legacy, current].some((expected) => headers.join('#') === expected.join('#'));
+const HEADER_RULES = Object.freeze({ composition: compositionHeaderRule, contributors: contributorRegistryHeaderRule, 'source-master': headerMatchesEither(SOURCE_MASTER_HEADERS, CHAPTER_SOURCE_MASTER_HEADERS), 'localized-master': headerMatchesEither(LOCALIZED_MASTER_HEADERS, CHAPTER_LOCALIZED_MASTER_HEADERS), 'localized-images': localizedRegistryHeaderRule('images'), 'localized-text': localizedRegistryHeaderRule('text') });
 export function describe() { return Object.freeze({ api: KIT_API, version: KIT_VERSION, build: KIT_BUILD, contracts: CONTRACTS }); }
 function kitError(message, details = {}) { return Object.assign(new Error(message), details); }
 function manifestPaths(manifest) { return (manifest.files || []).map((entry) => safeMediaPath(typeof entry === 'string' ? entry : entry.path)); }
@@ -83,7 +86,7 @@ function compareKitVersions(left, right) {
 }
 
 function contractFor(file) { const contract = CONTRACTS[file?.contract]; if (!contract) throw kitError(`${file?.path || 'This file'} has no declared Content-Kit contract.`, { path: file?.path }); return contract; }
-function expectedHeaders(contract) { return contract.headers || HEADER_RULES[contract.headerRule]; }
+function expectedHeaders(contract) { return HEADER_RULES[contract.id] || contract.headers || HEADER_RULES[contract.headerRule]; }
 function fieldDeclaration(contract, name) { return contract.fields[name] || contract.fieldPatterns?.find((entry) => new RegExp(entry.pattern).test(name))?.declaration || field('text'); }
 function keyOf(contract, row) { const key = contract.id === 'composition' && row.order ? ['sid', 'order'] : contract.key; return key.map((field) => row[field]).join(':'); }
 function labelOf(contract, row) { return (contract.key.includes('order') || (contract.id === 'composition' && row.order)) ? `${row.sid} #${row.order}` : keyOf(contract, row); }
@@ -351,11 +354,13 @@ export async function contentTree(media, bookId) {
   const listed = new Set([book.manifestPath, ...manifestPaths(book.manifest)]); const claimed = new Map(); const nodes = [];
   const languageByPath = new Map([
     ...Object.entries(book.manifest.runtime_view?.verses?.masters || {}).map(([language, path]) => [path, language]),
-    ...Object.entries(book.manifest.runtime_view?.registries?.verses?.localized || {}).map(([language, path]) => [path, language])
+    ...Object.entries(book.manifest.runtime_view?.registries?.verses?.localized || {}).map(([language, path]) => [path, language]),
+    ...Object.entries(book.manifest.chapters?.localized || {}).map(([language, path]) => [path, language])
   ]);
-  const descriptor = (path) => { const entry = media.fileIndex.get(path); if (!entry) throw kitError(`Mount inventories do not declare ${path}.`, { path }); const contract = CONTRACTS[entry.contract]; const generated = contract.generated || path.includes('/runtime/'); return Object.freeze({ path, contract: entry.contract, language: languageByPath.get(path) || null, role: contract.role, editable: contract.editable && !generated, generated, views: contract.views, mountId: entry.mountId, hash: entry.hash, size: entry.size, mimeType: entry.mime_type }); };
+  const descriptor = (path) => { const entry = media.fileIndex.get(path); if (!entry) throw kitError(`Mount inventories do not declare ${path}.`, { path }); const contract = CONTRACTS[entry.contract]; const generated = contract.generated || path.includes('/runtime/'); const views = book.manifest.chapters && ['source-master', 'localized-master'].includes(entry.contract) ? Object.freeze([]) : contract.views; return Object.freeze({ path, contract: entry.contract, language: languageByPath.get(path) || null, role: contract.role, editable: contract.editable && !generated, generated, views, mountId: entry.mountId, hash: entry.hash, size: entry.size, mimeType: entry.mime_type }); };
   const claim = (path, owner) => { if (!listed.has(path)) return null; const previous = claimed.get(path); if (previous) return { used: true, owner: previous, file: descriptor(path) }; claimed.set(path, owner); return { used: false, owner, file: descriptor(path) }; };
   const addNode = (kind, id, title, paths, { registry = null, uses = [] } = {}) => { const owned = []; const referenced = [...uses]; for (const path of [...new Set(paths.filter(Boolean))]) { const result = claim(path, `${kind}:${id}`); if (!result) continue; if (result.used) referenced.push(path); else owned.push(result.file); } nodes.push(Object.freeze({ kind, id, collectionId: id, title: String(title || id), editable: owned.some((file) => file.editable) ? 'text' : 'none', files: Object.freeze(owned), uses: Object.freeze([...new Set(referenced)]), registry: registry ? Object.freeze(registry) : undefined })); };
+  if (book.manifest.chapters) addNode('chapters', bookId, 'Chapters', [book.manifest.chapters.structural, ...Object.values(book.manifest.chapters.localized || {})]);
   for (const collection of await collections(media, bookId)) {
     const paths = [collection.registry_files.collection.path, collection.registry_files.defaults.path, collection.item_index?.path, ...Object.values(collection.registry_files.variants).map((file) => file.path)];
     for (const part of Object.values(collection.parts)) for (const variant of part.variants) {
@@ -524,6 +529,7 @@ export function readItems(file, text, { view = '' } = {}) {
   if (contract.format === 'json') { try { JSON.parse(text); } catch (error) { throw kitError(`${file.path} is not valid JSON: ${error.message}`, { path: file.path }); } return Object.freeze({ fields: Object.freeze([{ name: 'json', editable: contract.editable, type: 'json' }]), items: Object.freeze([{ key: file.path, label: file.path, values: { json: String(text) }, problems: [] }]) }); }
   if (view && !contract.views.includes(view)) throw kitError(`${file.path} has no ${view} view.`, { path: file.path });
   const table = parseCsv(file, contract, text);
+  if (view === 'chapters' && !table.headers.includes('chapter_name')) throw kitError(`${file.path} uses the book chapter registry.`, { path: file.path });
   if (view === 'chapters') { const chapters = new Map(); for (const row of table.rows) { if (!chapters.has(row.cid)) chapters.set(row.cid, { key: row.cid, label: row.cid, values: { cid: row.cid, chapter_name: row.chapter_name }, problems: [] }); else if (chapters.get(row.cid).values.chapter_name !== row.chapter_name) chapters.get(row.cid).problems.push(`Chapter ${row.cid} has different chapter names.`); } return Object.freeze({ fields: Object.freeze([{ name: 'cid', editable: false, type: 'text' }, { name: 'chapter_name', editable: true, type: 'text' }]), items: Object.freeze([...chapters.values()]) }); }
   const locked = contract.id === 'composition' && table.headers.includes('order') ? [...contract.locked, 'order'] : contract.locked;
   return Object.freeze({ fields: Object.freeze(table.headers.map((name) => ({ name, editable: contract.editable && !locked.includes(name), type: fieldDeclaration(contract, name).type }))), items: Object.freeze(table.rows.map((row) => ({ key: keyOf(contract, row), label: labelOf(contract, row), values: row, problems: [] }))) });
@@ -533,6 +539,7 @@ function assertEditable(file, contract) { if (!contract.editable || contract.gen
 export function updateItem(file, text, key, values, { view = '' } = {}) {
   const contract = contractFor(file); assertEditable(file, contract); if (contract.format === 'json') { JSON.parse(values?.json); return String(values.json); }
   const table = parseCsv(file, contract, text); const targets = table.rows.map((row, index) => ({ row, index })).filter(({ row }) => view === 'chapters' ? row.cid === key : keyOf(contract, row) === key); if (!targets.length) throw kitError(`${file.path} has no item ${key}.`, { path: file.path, key });
+  if (view === 'chapters' && !table.headers.includes('chapter_name')) throw kitError(`${file.path} uses the book chapter registry.`, { path: file.path });
   const locked = contract.id === 'composition' && table.headers.includes('order') ? [...contract.locked, 'order'] : contract.locked;
   const editable = view === 'chapters' ? ['chapter_name'] : table.headers.filter((name) => !locked.includes(name)); const changes = Object.entries(values || {}).map(([field, value]) => [field, String(value ?? '').replace(/\r\n?/g, '\n')]);
   for (const [field, value] of changes) { if (!table.headers.includes(field) && !(view === 'chapters' && field === 'chapter_name')) throw kitError(`${field} is not a field of ${file.path}.`, { path: file.path, key, field }); if (!editable.includes(field) && targets.some(({ row }) => row[field] !== value)) throw kitError(`${field} cannot be changed here.`, { path: file.path, key, field }); }
@@ -570,6 +577,61 @@ export function checkFile(file, text) {
     }
     return Object.freeze(problems);
   } catch (error) { return Object.freeze([{ path: error.path || file.path, key: error.key, field: error.field, message: error.message }]); }
+}
+
+// The book manifest declares the chapter structure and the language of each
+// names file. Validate against the complete source master, not an experience's
+// potentially curated sequence.
+export function validateChapterRegistry({ chapters, names = {}, masters = {}, languages = [] }) {
+  const problems = [];
+  const add = (field, message) => problems.push(Object.freeze({ field, message }));
+  const ids = new Set(); const orders = new Set();
+  if (!chapters) return Object.freeze([{ field: 'chapters', message: 'A book with verses requires a chapter registry.' }]);
+  for (const row of chapters.rows || []) {
+    if (!row.cid || ids.has(row.cid)) add('cid', `Invalid or duplicate chapter ID ${row.cid || '(empty)'}.`);
+    ids.add(row.cid);
+    if (!/^[1-9]\d*$/.test(row.order) || orders.has(Number(row.order))) add('order', `Invalid or duplicate chapter order ${row.order}.`);
+    orders.add(Number(row.order));
+  }
+  for (const [language, table] of Object.entries(names)) {
+    if (!languages.includes(language)) add('language', `Unknown chapter language ${language}.`);
+    const seen = new Set();
+    for (const row of table.rows || []) {
+      if (!ids.has(row.cid) || seen.has(row.cid)) add('cid', `Unknown or duplicate chapter ${row.cid} in ${language}.`);
+      if (!String(row.name || '').trim() || /[\r\n]/.test(row.name)) add('name', `Chapter ${row.cid} requires a single-line name.`);
+      seen.add(row.cid);
+    }
+  }
+  for (const [language, table] of Object.entries(masters)) {
+    const used = new Set();
+    for (const row of table.rows || []) { used.add(row.cid); if (!ids.has(row.cid)) add('cid', `Verse ${row.sid} references unknown chapter ${row.cid} in ${language}.`); }
+    for (const cid of ids) if (!used.has(cid)) add('cid', `Chapter ${cid} has no verse in ${language}.`);
+  }
+  return Object.freeze(problems);
+}
+
+export async function validateBookChapters(media, book, readText = media.readText) {
+  const declaration = book?.manifest?.chapters;
+  const masterPaths = book?.manifest?.runtime_view?.verses?.masters || {};
+  const masters = {};
+  for (const [language, path] of Object.entries(masterPaths)) {
+    const file = collectionFile(media, path);
+    masters[language] = parseCsv(file, contractFor(file), await readText(path));
+  }
+  if (!declaration) {
+    const migrated = Object.values(masters).some((table) => !table.headers.includes('chapter_name'));
+    return migrated ? Object.freeze([{ path: book.manifestPath, field: 'chapters', message: 'A book with chapter-free verse masters requires a chapter registry.' }]) : Object.freeze([]);
+  }
+  const chapterFile = collectionFile(media, declaration.structural);
+  if (chapterFile.contract !== 'book-chapters') throw kitError(`${chapterFile.path} requires the book-chapters contract.`, { path: chapterFile.path });
+  const chapters = parseCsv(chapterFile, contractFor(chapterFile), await readText(chapterFile.path));
+  const names = {};
+  for (const [language, path] of Object.entries(declaration.localized || {})) {
+    const file = collectionFile(media, path);
+    if (file.contract !== 'book-chapter-names') throw kitError(`${file.path} requires the book-chapter-names contract.`, { path: file.path });
+    names[language] = parseCsv(file, contractFor(file), await readText(path));
+  }
+  return validateChapterRegistry({ chapters, names, masters, languages: validationRegistries(media).languages });
 }
 
 function updateGeneratedJson(text, update) { const value = JSON.parse(text); update(value); return `${JSON.stringify(value, null, 2)}\n`; }
@@ -651,6 +713,8 @@ export async function checkSave(media, file, newText, { readText = media?.readTe
   blocking.push(...checkFile(file, newText));
   if (blocking.length || typeof readText !== 'function') return Object.freeze({ blocking: Object.freeze(blocking), pending: Object.freeze(pending), workspace: Boolean(workspace), readText: Boolean(readText) });
   const originalText = await readText(file.path);
+  const changedRead = (path) => path === file.path ? Promise.resolve(newText) : readText(path);
+  for (const book of media.books || []) if (book.manifest && (book.manifest.chapters || ['source-master', 'localized-master'].includes(file.contract))) blocking.push(...await validateBookChapters(media, book, changedRead));
   const texts = await mediaTextIndex({ ...media, readText }, { path: file.path, text: newText });
   const declared = new Set((media.books || []).flatMap((book) => book.manifest ? manifestPaths(book.manifest) : []));
   const registries = new Map(); const catalogs = new Map();
@@ -772,6 +836,7 @@ export async function publish(media, { readText, hashOf, workspace = null, relea
   blocking.push(...(media.problems || []));
   for (const book of media.books) {
     if (!book.manifest) { blocking.push(...book.problems); continue; }
+    blocking.push(...await validateBookChapters(media, book, readText));
     const manifest = structuredClone(book.manifest); const generated = await runtimeProjection({ ...media, readText }, book); const paths = await completeBookInventory(manifest, readText); const entries = [];
     for (const [path, text] of generated) { const old = await readText(path); if (old !== text) { writes.push({ path, text }); changed.push(path); } }
     for (const path of paths) { let hash; try { hash = String(await hashOf(path, generated.get(path) ?? null)).toLowerCase(); } catch (error) { blocking.push({ path, message: error.message }); continue; } if (!/^[a-f0-9]{64}$/.test(hash)) { blocking.push({ path, message: 'SHA-256 hash must be 64 lowercase hexadecimal characters.' }); continue; } entries.push({ path, hash }); }

@@ -1894,7 +1894,7 @@ class SentryAdapter {
 
 // Source: js/content-kit-v4-version.js
 // Human-approved major; generated minor identifies this reviewed contract revision.
-const CONTENT_KIT_V4_VERSION = '4.20261121-120000';
+const CONTENT_KIT_V4_VERSION = '4.20261205-120000';
 
 // Source: js/pwa.js
 const UPDATE_CHECK_INTERVAL_MS = 60_000;
@@ -2403,6 +2403,10 @@ function validateBookManifest(manifest, expectedBookId = '') {
     for (const [part, declaration] of Object.entries(collection.parts || {})) requireDeclared(declaration.variants, `${collection.content_type}/${part} variants`);
   }
   const runtime = manifest.runtime_view || {};
+  if (manifest.chapters) {
+    requireDeclared(manifest.chapters.structural, 'chapter registry');
+    for (const [language, path] of Object.entries(manifest.chapters.localized || {})) requireDeclared(path, `${language} chapter names`);
+  }
   requireDeclared(runtime.verses?.catalog, 'runtime verse catalog');
   const masters = runtime.verses?.masters || {};
   if (!Object.keys(masters).length) throw new Error(`Book manifest ${id} requires verse masters.`);
@@ -2743,6 +2747,10 @@ const SEQUENCE_HEADERS = Object.freeze(['position', 'cid', 'snum', 'sid']);
 const VERSE_LOCALIZED_REGISTRY_HEADERS = Object.freeze(['collection_id', 'name', 'short_name', 'description']);
 const SOURCE_MASTER_HEADERS = Object.freeze(['cid', 'snum', 'sid', 'chapter_name', 'shloka_raw', 'shloka', 'word_by_word', 'meaning', 'word_by_word_meaning']);
 const LOCALIZED_MASTER_HEADERS = Object.freeze(['cid', 'snum', 'sid', 'chapter_name', 'transliteration', 'meaning', 'word_by_word_meaning']);
+const CHAPTER_SOURCE_MASTER_HEADERS = Object.freeze(SOURCE_MASTER_HEADERS.filter((name) => name !== 'chapter_name'));
+const CHAPTER_LOCALIZED_MASTER_HEADERS = Object.freeze(LOCALIZED_MASTER_HEADERS.filter((name) => name !== 'chapter_name'));
+const CHAPTER_HEADERS = Object.freeze(['cid', 'order']);
+const CHAPTER_NAME_HEADERS = Object.freeze(['cid', 'name']);
 
 function localizedRegistryHeaders(kind, languages = ['en', 'kn']) {
   const base = kind === 'images' ? IMAGE_REGISTRY_BASE_HEADERS : TEXT_REGISTRY_BASE_HEADERS;
@@ -2805,6 +2813,34 @@ function encode(value) {
   const encoded = String(value ?? '').replace(/\r\n?/g, '\n').replace(/\n/g, '\\n');
   if (encoded.includes('#')) throw new Error('The # character is not allowed in collection data.');
   return encoded;
+}
+
+function joinChapterRegistry(masterTables, chapterTable, chapterNames) {
+  const chapterIndex = new Map(); const orders = new Set();
+  for (const row of chapterTable.rows) {
+    if (!row.cid || chapterIndex.has(row.cid) || !/^[1-9]\d*$/.test(row.order) || orders.has(Number(row.order))) throw new Error(`Invalid chapter ID or order: ${row.cid}.`);
+    chapterIndex.set(row.cid, row); orders.add(Number(row.order));
+  }
+  const names = {};
+  for (const [language, table] of chapterNames) {
+    const rows = new Map();
+    for (const row of table.rows) {
+      if (!chapterIndex.has(row.cid) || rows.has(row.cid) || !String(row.name || '').trim() || /[\r\n]/.test(row.name)) throw new Error(`Invalid ${language} chapter name: ${row.cid}.`);
+      rows.set(row.cid, row.name);
+    }
+    names[language] = rows;
+  }
+  for (const [language, master] of Object.entries(masterTables)) {
+    const seen = new Set();
+    for (const row of master.rows) {
+      const chapter = chapterIndex.get(row.cid);
+      if (!chapter) throw new Error(`Verse ${row.sid} references unknown chapter ${row.cid}.`);
+      row.chapter_name = names[language]?.get(row.cid) || names.en?.get(row.cid) || row.cid;
+      row.chapter_order = Number(chapter.order);
+      seen.add(row.cid);
+    }
+    for (const cid of chapterIndex.keys()) if (!seen.has(cid)) throw new Error(`Chapter ${cid} has no verse in ${language}.`);
+  }
 }
 
 function parseCollectionTable(text, expectedHeaders, label = 'collection data') {
@@ -3302,7 +3338,7 @@ function normalizeCollectionData({ sa, en, kn, languageTables = null, sequence =
       snum: sourceRow.snum,
       sid: sourceRow.sid,
       source: {
-        chapterName: sourceRow.chapter_name,
+        chapterName: sourceRow.chapter_name, chapterOrder: sourceRow.chapter_order,
         shlokaRaw: sourceRow.shloka_raw,
         shloka: sourceRow.shloka,
         wordByWord: sourceRow.word_by_word,
@@ -3572,9 +3608,12 @@ async function loadCollectionExperienceWithReader(experienceId, { text, resolveM
   const collectionResources = experience.collectionResources?.[activeCollection] || {};
   const audioCompositionUrl = collectionResources.audio || catalogEntry(experienceCatalog, 'audio', experienceId);
   const imageCompositionUrl = collectionResources.images || catalogEntry(experienceCatalog, 'images', experienceId);
+  const chapterDeclaration = manifest?.chapters;
   const mastersAndSequence = Promise.all([
-    Promise.all(languages.map(async (language) => [language, await table(languageUrls[language], language === sourceLanguage ? MASTER_HEADERS.sa : LOCALIZED_MASTER_HEADERS)])),
-    sequenceUrl ? table(sequenceUrl, SEQUENCE_HEADERS) : null
+    Promise.all(languages.map(async (language) => [language, await table(languageUrls[language], language === sourceLanguage ? (chapterDeclaration ? CHAPTER_SOURCE_MASTER_HEADERS : MASTER_HEADERS.sa) : (chapterDeclaration ? CHAPTER_LOCALIZED_MASTER_HEADERS : LOCALIZED_MASTER_HEADERS))])),
+    sequenceUrl ? table(sequenceUrl, SEQUENCE_HEADERS) : null,
+    chapterDeclaration ? table(chapterDeclaration.structural, CHAPTER_HEADERS) : null,
+    chapterDeclaration ? Promise.all(Object.entries(chapterDeclaration.localized || {}).map(async ([language, path]) => [language, await table(path, CHAPTER_NAME_HEADERS)])) : []
   ]);
   const optionalCompositions = Promise.all([
     table(audioCompositionUrl, audioCompositionHeaders(experience)),
@@ -3584,11 +3623,14 @@ async function loadCollectionExperienceWithReader(experienceId, { text, resolveM
     contemplationCompositionUrl ? table(contemplationCompositionUrl, CONTEMPLATION_COMPOSITION_HEADERS) : null,
     mediaCompositionUrl ? table(mediaCompositionUrl, MEDIA_COMPOSITION_HEADERS) : null
   ]);
-  const [masters, sequence] = await mastersAndSequence;
+  const [masters, sequence, chapterTable, chapterNames] = await mastersAndSequence;
   const masterTables = Object.fromEntries(masters);
   const sa = masterTables[sourceLanguage];
   if (!sa) throw new Error(`Experience ${experienceId} does not define its source language ${sourceLanguage}.`);
   const languageTables = Object.fromEntries(Object.entries(masterTables).filter(([language]) => language !== sourceLanguage));
+  if (chapterTable) {
+    joinChapterRegistry(masterTables, chapterTable, chapterNames);
+  }
   const supportsTextFirst = !deckCompositionUrl && !illustrationCompositionUrl && !contemplationCompositionUrl && !mediaCompositionUrl;
   if (supportsTextFirst && typeof onCoreReady === 'function') {
     const aligned = (headers) => ({
@@ -6309,6 +6351,7 @@ function buildChapterList() {
       chapters.push({ cid: row.cid, index, en: chapterNameFor(row.cid, 'en'), kn: chapterNameFor(row.cid, 'kn') });
     }
   });
+  if (chapters.some((chapter) => Number.isFinite(state.dataset.rows[chapter.index].source.chapterOrder))) chapters.sort((a, b) => (state.dataset.rows[a.index].source.chapterOrder || Infinity) - (state.dataset.rows[b.index].source.chapterOrder || Infinity));
   const list = document.getElementById('chapter-list');
   list.textContent = '';
   chapters.forEach((chapter) => {

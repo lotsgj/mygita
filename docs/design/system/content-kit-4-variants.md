@@ -1,7 +1,7 @@
 # Content-Kit 4 variant contract
 
 **Status:** Partial  
-**Last updated:** 21 November 2026
+**Last updated:** 5 December 2026
 
 Content-Kit 4 makes content variation explicit data. Its executable contract is frozen and the Media/MyGita integration is complete locally and remotely. Canonical CK4 registries are authoritative; the existing renderers consume an explicitly isolated `runtime_view` until their normalized input layer is replaced. Files under `runtime/` are generated, read-only projections rebuilt during publication.
 
@@ -16,6 +16,12 @@ Paths identify files only. Filenames and folders never determine language, mode,
 The initial types are verse, question, image, audio, video and deck. Every type supports localized `collection-metadata`. Verse and question text are file-level parts. Image metadata is file-level while image items are records. Audio and video recordings are records. The part contract fixes representation and every variant row uses `content_url`.
 
 Icon is not a separate type: chapter icons are an image collection whose configured binding expresses their use.
+
+## Book chapters
+
+Books declare chapter files in their manifest as `chapters: { structural, localized: { en, kn, ... } }`; each path is also included in the manifest files and mount inventory. The inventory declares `book-chapters` for `cid#order` and `book-chapter-names` for each `cid#name` file. The localized mapping declares each file's language explicitly. Verse masters use `cid` to join chapters and no longer carry chapter names. Names fall back from the requested language to English, then the chapter ID. Chapter selector order comes from the registry; an experience's sequence continues to control verse navigation. Existing books without a chapter declaration retain their legacy master format during the transition.
+
+The Kit checks unique chapter IDs and positive unique ordering, known languages and chapter references, and verse membership. Missing translations are allowed. A chapter with no verse or a verse with an unknown chapter blocks publication. Renaming a chapter changes one row in its language file.
 
 ## Attributes and renditions
 

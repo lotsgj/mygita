@@ -151,3 +151,7 @@ Tests: offline catalog fallback and Media source unit tests pass; device cold-st
 ## 2026-12-05 · Codex · S: fix · Required Media compatibility update
 Changed: the player checks the Media minimum Kit version, preserves the compatible cached catalog, and persists a required-update screen with offline and retry feedback.
 Tests: unit 98/98, contract 30/30 and platform browser pass; end-to-end installed PWA update verification remains outstanding.
+
+## W-0031 · 2026-12-05 · Codex · S-23 · Book chapter registry
+Changed: Kit `4.20261205-120000` adds book chapter and localized name contracts, chapter-to-verse validation, and player joins with registry ordering and English fallback. Legacy Media remains readable while the migration is prepared.
+Tests: 101 unit, 30 contract, 6 engine, 6 Gita and 2 Sukta tests pass; platform, Gita, Sukta and Rachana browser checks pass. Full migrated Media validation is pending Claude's local migration.

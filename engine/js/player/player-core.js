@@ -1479,6 +1479,7 @@ function buildChapterList() {
       chapters.push({ cid: row.cid, index, en: chapterNameFor(row.cid, 'en'), kn: chapterNameFor(row.cid, 'kn') });
     }
   });
+  if (chapters.some((chapter) => Number.isFinite(state.dataset.rows[chapter.index].source.chapterOrder))) chapters.sort((a, b) => (state.dataset.rows[a.index].source.chapterOrder || Infinity) - (state.dataset.rows[b.index].source.chapterOrder || Infinity));
   const list = document.getElementById('chapter-list');
   list.textContent = '';
   chapters.forEach((chapter) => {
