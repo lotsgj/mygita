@@ -32,7 +32,7 @@ test('the content-kit bundle exposes exactly the module API and behaves the same
   const [moduleMedia, bundleMedia] = await Promise.all([contentKit.openMedia(readText), bundle.openMedia(readText)]);
   const [moduleTree, bundleTree] = await Promise.all([contentKit.contentTree(moduleMedia, 'bhagavad-gita'), bundle.contentTree(bundleMedia, 'bhagavad-gita')]);
   assert.deepEqual(shape(bundleTree), shape(moduleTree));
-  const file = moduleTree[0].files.find((entry) => entry.language === 'kn');
+  const file = moduleTree.flatMap((node) => node.files).find((entry) => entry.language === 'kn' && entry.contract === 'localized-master');
   const text = await readText(file.path);
   assert.deepEqual(shape(bundle.readItems(file, text)), shape(contentKit.readItems(file, text)));
   assert.equal(bundle.updateItem(file, text, '2.47', { meaning: 'x' }), contentKit.updateItem(file, text, '2.47', { meaning: 'x' }));

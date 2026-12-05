@@ -155,3 +155,7 @@ Tests: unit 98/98, contract 30/30 and platform browser pass; end-to-end installe
 ## W-0031 · 2026-12-05 · Codex · S-23 · Book chapter registry
 Changed: Kit `4.20261205-120000` adds book chapter and localized name contracts, chapter-to-verse validation, and player joins with registry ordering and English fallback. Legacy Media remains readable while the migration is prepared.
 Tests: 101 unit, 30 contract, 6 engine, 6 Gita and 2 Sukta tests pass; platform, Gita, Sukta and Rachana browser checks pass. Full migrated Media validation is pending Claude's local migration.
+
+## W-0031 · 2026-12-05 · Codex · S-23 · Migrated Media verification
+Changed: adjusted chapter and bundle tests to select files by contract and support both current and migrated Media layouts.
+Tests: 101 unit, 30 contract, 6 engine, 6 Gita, 2 Sukta, Media parity and all four browser regressions pass against migrated Media. Prior preparatory engine rejects new Media; current engine loads all three prior books. English/Kannada chapter names and order match prior masters.

@@ -17,7 +17,7 @@ Updated 2026-11-09 · Codex · Sampada: docs/design/sampada.md §23 · ADR: 007
 - [x] Acharya portrait contributor contract — W-0027
 
 ## Open
-- MA-25 · accepted · Book chapter registry with explicit language declarations, canonical chapter validation and player join; MyGita fixtures complete, Media migration and joint verification pending — W-0031.
+- MA-25 · accepted · Book chapter registry with explicit language declarations, canonical chapter validation and player join; migrated Media regression complete locally, coordinated release pending — W-0031.
 - Exact existing-content migration IDs and verification report are implementation outputs, not runtime legacy mappings.
 - Media Admin can now implement item and collection-field editing against `collections(media, bookId)`, the shared contract bundle, canonical tree, validation and safe publication workflow.
 - MA-1 · done · Mutation plans for item, variant, default and collection changes — W-0021.
@@ -87,3 +87,4 @@ Updated 2026-11-09 · Codex · Sampada: docs/design/sampada.md §23 · ADR: 007
 - 2026-11-19 MA-17 added optional contributor `portrait_url`, strict Acharya role/path/inventory/MIME validation, and logical portrait resolution; WebP and PNG are supported (Codex)
 - 2026-11-21 W-0030 completed ordered contributor voices and credits, non-fatal portrait diagnostics with publish blocking, JSON deck rendition support, and immutable-Media resolver/configuration caches (Codex)
 - 2026-12-05 W-0031 adds chapter registry contracts and player joins in Kit 4.20261205-120000; migrated Media and release verification remain pending (Codex)
+- 2026-12-05 W-0031 joint verification passes against Claude's migrated Media; English/Kannada names and order match the previous Media, and release remains pending (Codex)

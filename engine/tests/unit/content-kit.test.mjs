@@ -40,9 +40,10 @@ test('chapter registries render Gita and both Sukta books from migrated master f
   for (const [bookId, productId, experienceId] of [['bhagavad-gita', 'bhagavad-gita', 'gita-chant'], ['ganesha-atharva', 'sukta', 'sukta-chant'], ['purusha-sukta', 'sukta', 'sukta-chant']]) {
     const book = media.books.find((entry) => entry.id === bookId);
     const manifest = structuredClone(book.manifest);
+    const migrated = Boolean(manifest.chapters);
     const root = `book/${bookId}/registry`;
     const languages = bookId === 'bhagavad-gita' ? ['en', 'kn'] : ['sa', 'en', 'kn'];
-    manifest.chapters = { structural: `${root}/chapters.csv`, localized: Object.fromEntries(languages.map((language) => [language, `${root}/chapters_${language}.csv`])) };
+    if (!migrated) manifest.chapters = { structural: `${root}/chapters.csv`, localized: Object.fromEntries(languages.map((language) => [language, `${root}/chapters_${language}.csv`])) };
     const masters = new Set(Object.values(manifest.runtime_view.verses.masters));
     const chapterNames = new Map();
     for (const language of ['sa', 'en', 'kn']) {
@@ -56,6 +57,7 @@ test('chapter registries render Gita and both Sukta books from migrated master f
       books: new Map(),
       async loadBook(id) { return id === bookId ? manifest : media.books.find((entry) => entry.id === id).manifest; },
       async readText(path) {
+        if (migrated) return readText(path);
         if (path === manifest.chapters.structural) return `cid#order\n${chapterIds.map((id, index) => `${id}#${index + 1}`).join('\n')}\n`;
         const language = languages.find((entry) => manifest.chapters.localized[entry] === path);
         if (language) return `cid#name\n${[...chapterNames.get(language)].map(([id, name]) => `${id}#${name}`).join('\n')}\n`;
@@ -445,7 +447,7 @@ test('connected save checks block dangling collection items and missing assets',
 
 test('updates enforce the collection contract', async () => {
   const media = await openMedia(readText);
-  const file = (await contentTree(media, 'bhagavad-gita'))[0].files.find((entry) => entry.language === 'en');
+  const file = (await contentTree(media, 'bhagavad-gita')).flatMap((node) => node.files).find((entry) => entry.language === 'en' && entry.contract === 'localized-master');
   const text = await readText(file.path);
   assert.throws(() => updateItem(file, text, '2.47', { meaning: 'a # b' }), (error) => error.field === 'meaning' && /# character/.test(error.message));
   assert.throws(() => updateItem(file, text, '2.47', { sid: '2.48' }), (error) => error.field === 'sid');
@@ -457,9 +459,18 @@ test('updates enforce the collection contract', async () => {
   assert.equal(readItems(file, multiline).items.find((item) => item.key === '2.47').values.meaning, 'first\nsecond');
 });
 
-test('the chapters view renames one chapter across its rows only', async () => {
+test('chapter names can be edited in the applicable source', async () => {
   const media = await openMedia(readText);
-  const file = (await contentTree(media, 'bhagavad-gita'))[0].files.find((entry) => entry.language === 'en');
+  const files = (await contentTree(media, 'bhagavad-gita')).flatMap((node) => node.files);
+  const chapterFile = files.find((entry) => entry.language === 'en' && entry.contract === 'book-chapter-names');
+  if (chapterFile) {
+    const text = await readText(chapterFile.path);
+    const renamed = updateItem(chapterFile, text, '2', { name: 'Renamed Chapter' });
+    assert.equal(changedLines(text, renamed).length, 1);
+    assert.equal(readItems(chapterFile, renamed).items.find((item) => item.key === '2').values.name, 'Renamed Chapter');
+    return;
+  }
+  const file = files.find((entry) => entry.language === 'en' && entry.contract === 'localized-master');
   const text = await readText(file.path);
   const before = readItems(file, text);
   const chapters = readItems(file, text, { view: 'chapters' });

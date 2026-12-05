@@ -6,7 +6,7 @@
 | W-0025 | Codex | S-24 | Gitajyoti-verified profile attachment and local profile projection | engine/js/profile-*, engine/js/player/, engine/player.html, tests, docs/design, context | checkpointed; browser/API acceptance remains |
 | W-0026 | Codex | S-24 | Browser regression reliability for Profile ID attachment | engine/tests/browser/platform.cjs, workflow, context | done; full browser, unit and contract regression passes |
 | W-0030 | Codex | S-23 | Contributor credits, Kit diagnostics, deck rendition and resolver indexes | engine/js/content-kit*.js, tests, docs/design, context | done; Media/Admin restamp and migration handed to Claude |
-| W-0031 | Codex | S-23 | MA-25 book chapter registry and player integration | engine/js/content-kit*, engine/js/player/, engine/js/media-contract.js, tests, docs/design, context | Kit and fixture regression complete; awaiting Claude's local Media migration and joint verification |
+| W-0031 | Codex | S-23 | MA-25 book chapter registry and player integration | engine/js/content-kit*, engine/js/player/, engine/js/media-contract.js, tests, docs/design, context | migrated Media regression complete locally; awaiting user authorization for coordinated release |
 
 ## Needs user
 - —
