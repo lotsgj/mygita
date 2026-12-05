@@ -8,11 +8,13 @@
 | W-0030 | Codex | S-23 | Contributor credits, Kit diagnostics, deck rendition and resolver indexes | engine/js/content-kit*.js, tests, docs/design, context | done; Media/Admin restamp and migration handed to Claude |
 | W-0031 | Codex | S-23 | MA-25 book chapter registry and player integration | engine/js/content-kit*, engine/js/player/, engine/js/media-contract.js, tests, docs/design, context | migrated Media regression complete locally; awaiting user authorization for coordinated release |
 | W-0032 | Codex | S-23 | MA-27 field descriptions and required flags | engine/js/content-kit*, engine/tests/, docs/design/, context | Kit 4.20261205-125814 released; CI and deployment passed |
+| W-0033 | Codex | S-23 | MA-28 blank item coverage | engine/js/content-kit*, engine/tests/, docs/design/, context | implemented; full local regression passed |
 
 ## Needs user
 - —
 
 ## Handoffs (last 5)
+- 2026-12-05 Codex → user/Claude: MA-28 Kit `4.20261205-144519` adds `blank` and `blank_keys` per coverage variant. Blank expected rows still count as present; `blank: null` means no rule is declared. See S-23 and the Kit design for contract details.
 - 2026-12-05 Codex → user/Claude: MA-27 Kit `4.20261205-125814` exposes `readItems` field labels and required flags. `media-path` alone does not guarantee a binary asset; `planItemMutation` changes references but does not replace asset bytes. See S-23 Open and Rachana for the complete contract and publication caveats.
 - 2026-12-05 Codex → user/Claude: MA-25 Kit `4.20261205-120000` declares `book-chapters` and `book-chapter-names`. Add `chapters: { structural: <path>, localized: { <language>: <path> } }` to each book manifest, inventory paths with those contracts, migrate masters, rebuild and validate locally; set Media minimum Kit for release. Do not push before joint verification.
 - 2026-11-21 Codex → user/Claude: Content-Kit `4.20261121-120000` adds ordered multi-contributor `voice`, complete runtime audio credits, non-fatal portrait diagnostics, deck `json` rendition support, and cached resolver/configuration paths. Please migrate Media voice values to ordered contributor IDs, remove temporary pair IDs when the registry permits, rebuild inventory, validate, publish, then re-run Media Admin review.

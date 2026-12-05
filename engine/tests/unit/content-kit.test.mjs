@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import vm from 'node:vm';
 import { buildReferenceGraph, checkFile, checkSave, collections, configuredExperiences, contentTree, describe, insertItem, listProducts, mutationSnapshot, openMedia, openMediaSnapshot, planCollectionMutation, planDefaultMutation, planItemMutation, planMove, planVariantMutation, publish, readItems, removeItem, resolveContributorPortrait, updateItem, usage, validationRegistries, validateChapterRegistry } from '../../js/content-kit.js';
-import { ATTRIBUTES, resolveVariant, validateVariant } from '../../js/content-kit-v4.js';
+import { ATTRIBUTES, coverage, resolveVariant, validateVariant } from '../../js/content-kit-v4.js';
 import { loadMediaBookExperience } from '../../js/media-experience-adapter.js';
 
 const repoRoot = path.resolve(import.meta.dirname, '../../..');
@@ -34,6 +34,20 @@ const changedLines = (before, after) => {
   return a.map((line, index) => (line === b[index] ? -1 : index)).filter((index) => index >= 0);
 };
 const hashText = async (text) => createHash('sha256').update(text).digest('hex');
+
+test('Kannada contemplation coverage distinguishes present blank questions', async () => {
+  const media = await openMedia(readText);
+  const collection = (await collections(media, 'bhagavad-gita')).find((item) => item.collection_id === 'gita-sara-contemplations');
+  const variant = collection.parts.text.variants.find((item) => item.attributes.languages?.includes('kn'));
+  assert.deepEqual(variant.content_fields, ['text']);
+  const report = coverage(collection, 'text').variants.find((entry) => entry.variant_id === variant.variant_id);
+  const expectedBlank = collection.parts.text.expected_keys.filter((key) => variant.items.some((item) => item.key === key && !item.values.text.trim()));
+  assert.deepEqual(report.blank_keys, expectedBlank);
+  const sample = ['1.1:1', '1.1:2', '1.1:3', '1.1:4', '1.1:5'];
+  const snapshot = { ...collection, parts: { ...collection.parts, text: { ...collection.parts.text, variants: [{ ...variant, items: variant.items.map((item) => sample.includes(item.key) ? { ...item, values: { ...item.values, text: ' ' } } : item) }] } } };
+  const blank = coverage(snapshot, 'text').variants[0].blank_keys;
+  for (const key of sample) assert.ok(blank.includes(key));
+});
 
 test('editor field descriptions expose labels, required flags and consistent validation', () => {
   const file = { path: 'book/test/verses/master_sa.csv', contract: 'source-master' };

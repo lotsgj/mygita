@@ -116,6 +116,19 @@ test('coverage distinguishes complete and sparse variants without reading binari
   assert.equal(resolveCollection(verse, 'text', { preferences: { languages: [['en']] } }).length, 2);
 });
 
+test('coverage reports blank expected rows separately from missing and ignores optional empty fields', () => {
+  const collection = { collection_id: 'questions', content_type: 'question', parts: { text: { expected_keys: ['1:1', '1:2', '1:3', '1:4'], variants: [{ variant_id: 'kn', content_fields: ['text'], items: [
+    { key: '1:1', values: { text: ' ' } }, { key: '1:2', values: { text: 'Question' } }, { key: '1:3', values: { text: '\n\t' } }, { key: 'extra', values: { text: '' } }
+  ] }] } } };
+  const result = coverage(collection, 'text').variants[0];
+  assert.deepEqual({ present: result.present, missing: result.missing, missing_keys: result.missing_keys, blank: result.blank, blank_keys: result.blank_keys }, { present: 3, missing: 1, missing_keys: ['1:4'], blank: 2, blank_keys: ['1:1', '1:3'] });
+  collection.parts.text.variants[0].content_fields = ['text', 'caption'];
+  collection.parts.text.variants[0].items[0].values.caption = 'A caption';
+  assert.deepEqual(coverage(collection, 'text').variants[0].blank_keys, ['1:3']);
+  delete collection.parts.text.variants[0].content_fields;
+  assert.equal(coverage(collection, 'text').variants[0].blank, null);
+});
+
 test('composition binds a collection item but never a variant', async () => {
   const composition = await fixture('composition');
   assert.equal(COMPOSITION_CONTRACT.selectsVariant, false);

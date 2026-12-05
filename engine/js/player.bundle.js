@@ -1894,7 +1894,7 @@ class SentryAdapter {
 
 // Source: js/content-kit-v4-version.js
 // Human-approved major; generated minor identifies this reviewed contract revision.
-const CONTENT_KIT_V4_VERSION = '4.20261205-125814';
+const CONTENT_KIT_V4_VERSION = '4.20261205-144519';
 
 // Source: js/pwa.js
 const UPDATE_CHECK_INTERVAL_MS = 60_000;

@@ -165,3 +165,7 @@ Changed: Kit `4.20261205-125814` returns labels and required flags from `readIte
 Tests: unit 102/102, contract 30/30, Gita 6/6, Sukta 2/2 and platform browser pass; release pending.
 
 Release: MyGita commit `930bfa0`; GitHub Actions run 47494448844 passed build, browser regressions and Pages deployment.
+# W-0033 · 2026-12-05 · Codex · S-23 · blank item coverage
+
+Kit `4.20261205-144519` adds contract-declared content fields and separate blank coverage without changing existing presence counts or publication validation. Tests cover missing, blank, partly filled and extra items and Kannada contemplations. Engine, unit, contract, Gita, Sukta and all four browser suites pass locally.
+

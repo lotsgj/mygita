@@ -4,7 +4,7 @@
 
 // Source: js/content-kit-v4-version.js
 // Human-approved major; generated minor identifies this reviewed contract revision.
-const CONTENT_KIT_V4_VERSION = '4.20261205-125814';
+const CONTENT_KIT_V4_VERSION = '4.20261205-144519';
 
 // Source: js/content-kit-v4.js
 // Content-Kit 4: pure variant contracts, resolution, coverage and plan shapes.
@@ -13,7 +13,7 @@ const CONTENT_KIT_V4_VERSION = '4.20261205-125814';
 const KIT_API = 4;
 const KIT_VERSION = CONTENT_KIT_V4_VERSION;
 // The standalone bundle replaces this marker with a reproducible source hash.
-const KIT_BUILD = '5cb838fc44dc';
+const KIT_BUILD = '65b6de71932a';
 
 const attribute = (type, options = {}) => Object.freeze({ type, ...options });
 const part = (representation, key, semanticAttributes = [], renditionAttributes = [], options = {}) => Object.freeze({
@@ -282,7 +282,13 @@ function coverage(collection, partId, options = {}) {
   const variants = (partValue.variants || []).map((variant) => {
     const presentKeys = new Set((variant.items || []).map((item) => String(item.key)));
     const missing = expected.filter((key) => !presentKeys.has(String(key)));
-    return Object.freeze({ variant_id: variant.variant_id, expected: expectedSet.size, present: [...presentKeys].filter((key) => expectedSet.has(key)).length, missing: missing.length, missing_keys: Object.freeze(missing) });
+    const rows = new Map((variant.items || []).map((item) => [String(item.key), item]));
+    const fields = variant.content_fields;
+    const blank = Array.isArray(fields) && fields.length ? expected.filter((key) => {
+      const item = rows.get(String(key));
+      return item && fields.every((field) => String(item.values?.[field] ?? '').trim() === '');
+    }) : null;
+    return Object.freeze({ variant_id: variant.variant_id, expected: expectedSet.size, present: [...presentKeys].filter((key) => expectedSet.has(key)).length, missing: missing.length, missing_keys: Object.freeze(missing), blank: blank?.length ?? null, blank_keys: Object.freeze(blank || []) });
   });
   return Object.freeze({ scope: options.scope || 'intrinsic', expected: expected.length, variants: Object.freeze(variants) });
 }

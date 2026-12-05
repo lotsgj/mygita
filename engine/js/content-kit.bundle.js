@@ -4,7 +4,7 @@
 
 // Source: js/content-kit-v4-version.js
 // Human-approved major; generated minor identifies this reviewed contract revision.
-const CONTENT_KIT_V4_VERSION = '4.20261205-125814';
+const CONTENT_KIT_V4_VERSION = '4.20261205-144519';
 
 // Source: js/media-contract.js
 const MEDIA_NAMESPACES = Object.freeze(['book', 'audio', 'image', 'video', 'deck', 'docs', 'registry']);
@@ -1353,7 +1353,7 @@ async function readCollectionTextFromDirectory(rootHandle, url) {
 const KIT_API = 4;
 const KIT_VERSION = CONTENT_KIT_V4_VERSION;
 // The browser bundle replaces this marker with a reproducible hash of its canonical sources.
-const KIT_BUILD = '153d0ac2ab49';
+const KIT_BUILD = '77aef948071a';
 const VERSE_LOCKED = Object.freeze(['cid', 'snum', 'sid']);
 const FIELD_LABELS = Object.freeze({ cid: 'Chapter ID', snum: 'Verse number', sid: 'Verse ID', shloka_raw: 'Original shloka', shloka: 'Shloka', word_by_word: 'Word by word', transliteration: 'Transliteration', meaning: 'Meaning', word_by_word_meaning: 'Word-by-word meaning', chapter_name: 'Chapter name', alt_text: 'Alternative text', short_name: 'Short name', image_url: 'Image', audio_url: 'Audio', deck_url: 'Deck', content_url: 'Content file', collection_id: 'Collection ID', variant_id: 'Variant ID', contributor_id: 'Contributor ID', portrait_url: 'Portrait', json: 'JSON', path: 'Path', media_type: 'Media type' });
 function fieldLabel(name) { return FIELD_LABELS[name] || String(name).replace(/_/g, ' ').replace(/^./, (value) => value.toUpperCase()); }
@@ -1363,7 +1363,8 @@ const experienceCaches = new WeakMap();
 const inferredFieldType = (name) => name === 'json' ? 'json' : name === 'order' || name === 'position' || name.endsWith('_order') ? 'number' : name.endsWith('_ms') ? 'ms' : name === 'path' || name.endsWith('_url') ? 'media-path' : 'text';
 const field = (type, options = {}) => Object.freeze({ type, required: options.required === true, ...options });
 const fieldsFor = (headers, declarations = {}, required = []) => Object.fromEntries(headers.map((name) => [name, declarations[name] || field(inferredFieldType(name), { required: required.includes(name) })]));
-const csv = (id, role, headers, key, locked = key, extra = {}) => Object.freeze({ id, format: 'csv', role, contentModel: 'records', entityType: extra.entityType || role, headers: headers ? Object.freeze([...headers]) : undefined, headerRule: extra.headerRule, key: Object.freeze([...key]), locked: Object.freeze([...locked]), fields: headers ? Object.freeze(fieldsFor(headers, extra.fields, key)) : Object.freeze(extra.fields || {}), fieldPatterns: Object.freeze(extra.fieldPatterns || []), views: Object.freeze(extra.views || []), references: Object.freeze(extra.references || []), editable: extra.editable !== false, generated: extra.generated === true });
+const CONTENT_FIELDS = Object.freeze(Object.fromEntries(Object.entries({ 'source-master': ['shloka_raw', 'shloka', 'word_by_word', 'meaning', 'word_by_word_meaning'], 'localized-master': ['transliteration', 'meaning', 'word_by_word_meaning'], 'question-master': ['text'], 'illustration-metadata': ['alt_text', 'caption'], 'verse-details': ['name', 'short_name', 'description'], 'ck4-collection-metadata': ['title', 'short_name', 'description', 'attribution'], 'illustration-catalog': ['image_url'], 'audio-catalog': ['audio_url'], 'deck-catalog': ['deck_url'], 'book-chapter-names': ['name'] }).map(([id, fields]) => [id, Object.freeze(fields)])));
+const csv = (id, role, headers, key, locked = key, extra = {}) => Object.freeze({ id, format: 'csv', role, contentModel: 'records', entityType: extra.entityType || role, contentFields: CONTENT_FIELDS[id] || null, headers: headers ? Object.freeze([...headers]) : undefined, headerRule: extra.headerRule, key: Object.freeze([...key]), locked: Object.freeze([...locked]), fields: headers ? Object.freeze(fieldsFor(headers, extra.fields, key)) : Object.freeze(extra.fields || {}), fieldPatterns: Object.freeze(extra.fieldPatterns || []), views: Object.freeze(extra.views || []), references: Object.freeze(extra.references || []), editable: extra.editable !== false, generated: extra.generated === true });
 const json = (id, role, { editable = true, generated = false, references = [], contentModel = 'single', entityType = role } = {}) => Object.freeze({ id, format: 'json', role, contentModel, entityType, key: Object.freeze(['path']), locked: Object.freeze([]), fields: Object.freeze({ json: Object.freeze({ type: 'json' }) }), views: Object.freeze([]), references: Object.freeze(references), editable, generated });
 
 const CONTRACTS = Object.freeze({
@@ -1671,7 +1672,7 @@ async function buildCollections(media, bookId) {
             const attributes = Object.fromEntries(Object.entries(variantRow).filter(([name]) => !['collection_id', 'variant_id', 'content_url'].includes(name)).map(([name, item]) => [name, parsedAttribute(name, item)]));
             for (const contributor of Array.isArray(attributes.voice) ? attributes.voice : []) if (!contributorIds.has(contributor)) problems.push(Object.freeze({ part: partId, variant_id: variantRow.variant_id, field: 'voice', message: `Unknown contributor ${contributor}.` }));
             const items = parsed.items.map((item, index) => Object.freeze({ key: item.key, values: Object.freeze({ ...item.values }), renditions: Object.freeze(renditionFor(media, item.values, index + 1)) }));
-            variants.push(Object.freeze({ collection_id: row.collection_id, variant_id: variantRow.variant_id, attributes: Object.freeze(attributes), content_url: variantRow.content_url, file: contentFile, items: Object.freeze(items) }));
+            variants.push(Object.freeze({ collection_id: row.collection_id, variant_id: variantRow.variant_id, attributes: Object.freeze(attributes), content_url: variantRow.content_url, file: contentFile, content_fields: contractFor(contentFile).contentFields || null, items: Object.freeze(items) }));
           } catch (error) { problems.push(Object.freeze({ part: partId, variant_id: variantRow.variant_id, message: error.message })); }
         }
         const defaultVariantId = defaults.rows.find((item) => item.collection_id === row.collection_id && item.part === partId)?.default_variant_id || '';

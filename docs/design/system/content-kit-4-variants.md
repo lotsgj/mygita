@@ -55,6 +55,8 @@ The shared resolver combines profile preferences, configured-experience preferen
 
 Intrinsic coverage compares variants with their part's declared baseline key space. Usage coverage compares a collection with a book or configured-experience sequence. Sparse optional collections remain valid; missing coverage is pending unless completeness is explicitly required.
 
+For contracts that declare `contentFields`, `collections()` exposes them as each variant's `content_fields`. Coverage reports `blank` and `blank_keys` for expected keys whose rows exist but whose declared content fields are all empty or whitespace. Blank rows remain included in `present`; absent rows remain in `missing_keys`, and extra rows do not count. When no blank rule is declared, `blank` is `null` and `blank_keys` is empty, indicating that blankness is unknown. Optional fields do not independently make a row blank, and blank coverage does not block publication.
+
 Segment meaning and order are semantic, while timings are bound to a rendition and pinned asset hash. This single model supports audio, video and slide timelines. Replacing a segmented asset without revalidating its timing bindings blocks publication.
 
 ## Plans and I/O

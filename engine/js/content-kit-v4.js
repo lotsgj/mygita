@@ -274,7 +274,13 @@ export function coverage(collection, partId, options = {}) {
   const variants = (partValue.variants || []).map((variant) => {
     const presentKeys = new Set((variant.items || []).map((item) => String(item.key)));
     const missing = expected.filter((key) => !presentKeys.has(String(key)));
-    return Object.freeze({ variant_id: variant.variant_id, expected: expectedSet.size, present: [...presentKeys].filter((key) => expectedSet.has(key)).length, missing: missing.length, missing_keys: Object.freeze(missing) });
+    const rows = new Map((variant.items || []).map((item) => [String(item.key), item]));
+    const fields = variant.content_fields;
+    const blank = Array.isArray(fields) && fields.length ? expected.filter((key) => {
+      const item = rows.get(String(key));
+      return item && fields.every((field) => String(item.values?.[field] ?? '').trim() === '');
+    }) : null;
+    return Object.freeze({ variant_id: variant.variant_id, expected: expectedSet.size, present: [...presentKeys].filter((key) => expectedSet.has(key)).length, missing: missing.length, missing_keys: Object.freeze(missing), blank: blank?.length ?? null, blank_keys: Object.freeze(blank || []) });
   });
   return Object.freeze({ scope: options.scope || 'intrinsic', expected: expected.length, variants: Object.freeze(variants) });
 }
