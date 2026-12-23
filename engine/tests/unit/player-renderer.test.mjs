@@ -143,8 +143,12 @@ test('the Gita-Sara renderer uses one semantic text model and the preferred cont
   assert.equal(root.get('meaning').dataset.field, 'languages.kn.meaning');
   assert.equal(root.get('meaning').textContent, 'ಕನ್ನಡ ಅರ್ಥ');
   assert.equal(root.get('word').textContent, 'ಪದ — ಅರ್ಥ');
-  assert.equal(root.hasClass('gita-sara-questions-hidden'), false);
-  assert.equal(await renderer.toggleQuestions(), true);
   assert.equal(root.hasClass('gita-sara-questions-hidden'), true);
   assert.equal(root.querySelector('[data-sara-panel="questions"]').hidden, true);
+  assert.equal(await renderer.toggleQuestions(), true);
+  assert.equal(root.hasClass('gita-sara-questions-hidden'), false);
+  assert.equal(root.querySelector('[data-sara-panel="questions"]').hidden, false);
+  const savedRoot = rootFixture();
+  createGitaSaraRenderer({ gitaSaraView: 'three_panel' }).mount(savedRoot);
+  assert.equal(savedRoot.querySelector('[data-sara-panel="questions"]').hidden, false);
 });
