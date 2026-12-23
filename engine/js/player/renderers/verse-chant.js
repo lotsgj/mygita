@@ -1,3 +1,5 @@
+import { splitReference, createVerseReference } from '../verse-reference.js';
+
 const CHANT_PANELS = [
   { role: 'sanskrit', field: 'source.shloka', language: 'sa', max: 88, min: 12 },
   { role: 'primary', field: null, language: null, max: 88, min: 12 },
@@ -63,6 +65,8 @@ export function createVerseChantRenderer() {
   function render(row, contentLanguage, panelLanguages = {}) {
     const fields = panelFields(contentLanguage, panelLanguages);
     const values = fields.map((panel) => chantFieldValue(row, panel.field));
+    const source = splitReference(values[0]);
+    values[0] = source.verse;
     const sanskritLines = sourceLines(values[0]);
     const halfVerseLine = sanskritLines.findIndex((line) => /\u0964\s*$/u.test(line) && !/\u0965\s*$/u.test(line));
     root.dataset.primaryLanguage = fields[1].language;
@@ -74,7 +78,8 @@ export function createVerseChantRenderer() {
       element.lang = panel.language;
       element.dataset.wrapped = 'false';
       element.classList.toggle('has-vedic-marks', VEDIC_MARKS.test(text));
-      element.replaceChildren(...lines.map((line, lineIndex) => {
+      const caption = index === 0 ? createVerseReference(source.reference) : null;
+      element.replaceChildren(...(caption ? [caption] : []), ...lines.map((line, lineIndex) => {
         const lineElement = globalThis.document?.createElement?.('span') || {
           dataset: {}, classList: { add() {} }, textContent: ''
         };
@@ -144,6 +149,7 @@ export function createVerseChantRenderer() {
     const availableHeight = panel.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
     const availableWidth = panel.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     if (availableHeight <= 0 || availableWidth <= 0) return;
+    text.style.overflow = '';
     text.dataset.wrapped = 'false';
     const cap = Math.floor(typicalVerseCap(text, availableWidth, availableHeight, maxSize));
     text.dataset.fitCap = String(cap);
@@ -165,6 +171,7 @@ export function createVerseChantRenderer() {
       return;
     }
     setFitSize(text, wrappedBest || minSize);
+    if (!wrappedBest && text.querySelector('.verse-source-reference')) text.style.overflow = 'auto';
   }
 
   function fitText() {

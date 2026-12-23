@@ -579,3 +579,6 @@
     #about-overlay:not([hidden]) .about-note, .about-flute:hover .about-note,
     .diksoochi-flute img, .diksoochi-flute .about-note { animation: none; }
   }
+.verse-source-reference { display: block; max-width: 100%; color: #66554a; font-size: clamp(12px, .4em, 18px); font-weight: 400; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; margin-bottom: .5em; }
+.verse-source-body { display: block; white-space: pre-wrap; }
+.gita-yoga-shloka:has(.verse-source-reference), .gita-sara-shloka:has(.verse-source-reference) { flex-direction: column; }

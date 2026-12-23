@@ -9,6 +9,7 @@
 | W-0031 | Codex | S-23 | MA-25 book chapter registry and player integration | engine/js/content-kit*, engine/js/player/, engine/js/media-contract.js, tests, docs/design, context | migrated Media regression complete locally; awaiting user authorization for coordinated release |
 | W-0032 | Codex | S-23 | MA-27 field descriptions and required flags | engine/js/content-kit*, engine/tests/, docs/design/, context | Kit 4.20261205-125814 released; CI and deployment passed |
 | W-0033 | Codex | S-23 | MA-28 blank item coverage | engine/js/content-kit*, engine/tests/, docs/design/, context | implemented; full local regression passed |
+| W-0035 | Codex | fix | MA-30 source reference caption | engine/js/player/, engine/css/, engine/tests/, products/gita/tests/, context | implemented; local Gita/Sukta browser, unit and contract checks pass; commit and release pending |
 
 ## Needs user
 - —

@@ -1,5 +1,6 @@
 import { createMediaPlayer } from '../media-player.js';
 import { createTextPlayer } from '../text-player.js';
+import { renderSourceVerse } from '../verse-reference.js';
 
 const TEXT_FIELDS = [
   { role: 'shloka', field: () => 'source.shloka', language: () => 'sa' },
@@ -71,7 +72,8 @@ export function createGitaSaraRenderer({ translate = (_key, fallback) => fallbac
       const field = specification.field(language);
       const element = root.querySelector(`[data-role="${specification.role}"]`);
       const text = fieldValue(row, field);
-      element.dataset.field = field; element.lang = specification.language(language); element.textContent = text || '—';
+      element.dataset.field = field; element.lang = specification.language(language);
+      if (specification.role === 'shloka') renderSourceVerse(element, text); else element.textContent = text || '—';
       element.classList.toggle('empty', !text);
     });
     mediaPlayer.render(row.media?.items || [], contentLanguage, reset);
@@ -88,6 +90,7 @@ export function createGitaSaraRenderer({ translate = (_key, fallback) => fallbac
       if (element.scrollHeight <= element.clientHeight + 1 && element.scrollWidth <= element.clientWidth + 1) { best = size; low = size + 1; } else high = size - 1;
     }
     element.style.fontSize = `${best}px`;
+    element.style.overflow = element.querySelector('.verse-source-reference') && (element.scrollHeight > element.clientHeight + 1 || element.scrollWidth > element.clientWidth + 1) ? 'auto' : '';
   }
   function fitText() {
     if (!root) return;

@@ -4349,6 +4349,35 @@ function createTextPlayer({ translate = (_key, fallback) => fallback } = {}) {
   };
 }
 
+// Source: js/player/verse-reference.js
+function splitReference(text) {
+  const original = String(text ?? '');
+  const match = original.match(/^([^\r\n]*)(?:\r\n|\r|\n)([\s\S]*)$/u);
+  if (!match) return { reference: '', verse: original };
+  const first = match[1].trim();
+  if (!first.startsWith('(') || !first.endsWith(')') || !match[2].trim()) return { reference: '', verse: original };
+  return { reference: first, verse: match[2] };
+}
+
+function createVerseReference(reference) {
+  if (!reference) return null;
+  const element = document.createElement('span');
+  element.className = 'verse-source-reference';
+  element.lang = 'sa';
+  element.textContent = reference;
+  return element;
+}
+
+function renderSourceVerse(element, text) {
+  const { reference, verse } = splitReference(text);
+  const caption = createVerseReference(reference);
+  if (!caption) { element.textContent = verse || '—'; return; }
+  const body = document.createElement('span');
+  body.className = 'verse-source-body';
+  body.textContent = verse || '—';
+  element.replaceChildren(caption, body);
+}
+
 // Source: js/player/renderers/gita-700.js
 const PANELS = [
   { role: 'shloka', panelClass: 'shloka', max: [42, 36], min: 10 },
@@ -4389,7 +4418,7 @@ function createGita700Renderer() {
       const text = fieldValue(row, field);
       element.dataset.field = field;
       element.lang = panelLanguage;
-      element.textContent = text || '—';
+      if (panel.role === 'shloka') renderSourceVerse(element, text); else element.textContent = text || '—';
       element.classList.toggle('empty', !text);
     });
     requestAnimationFrame(fitText);
@@ -4411,6 +4440,7 @@ function createGita700Renderer() {
       }
     }
     text.style.fontSize = best + 'px';
+    panel.style.overflow = text.querySelector('.verse-source-reference') && (text.scrollHeight > panel.clientHeight - 4 || text.scrollWidth > panel.clientWidth - 4) ? 'auto' : '';
   }
 
   function fitText() {
@@ -4491,7 +4521,7 @@ function createGitaYogaRenderer() {
       const text = fieldValue(row, field);
       element.dataset.field = field;
       element.lang = language;
-      element.textContent = text || '—';
+      if (role === 'shloka') renderSourceVerse(element, text); else element.textContent = text || '—';
       element.classList.toggle('empty', !text);
     });
     // The existing CSS uses these slot names for visual order; the slot content is semantic.
@@ -4526,6 +4556,7 @@ function createGitaYogaRenderer() {
       }
     }
     applyScale(best / 100);
+    entries.forEach(({ element }) => { element.style.overflow = element.querySelector('.verse-source-reference') && (element.scrollHeight > element.clientHeight + 1 || element.scrollWidth > element.clientWidth + 1) ? 'auto' : ''; });
   }
 
   function fitText() {
@@ -4631,7 +4662,8 @@ function createGitaSaraRenderer({ translate = (_key, fallback) => fallback, gita
       const field = specification.field(language);
       const element = root.querySelector(`[data-role="${specification.role}"]`);
       const text = fieldValue(row, field);
-      element.dataset.field = field; element.lang = specification.language(language); element.textContent = text || '—';
+      element.dataset.field = field; element.lang = specification.language(language);
+      if (specification.role === 'shloka') renderSourceVerse(element, text); else element.textContent = text || '—';
       element.classList.toggle('empty', !text);
     });
     mediaPlayer.render(row.media?.items || [], contentLanguage, reset);
@@ -4648,6 +4680,7 @@ function createGitaSaraRenderer({ translate = (_key, fallback) => fallback, gita
       if (element.scrollHeight <= element.clientHeight + 1 && element.scrollWidth <= element.clientWidth + 1) { best = size; low = size + 1; } else high = size - 1;
     }
     element.style.fontSize = `${best}px`;
+    element.style.overflow = element.querySelector('.verse-source-reference') && (element.scrollHeight > element.clientHeight + 1 || element.scrollWidth > element.clientWidth + 1) ? 'auto' : '';
   }
   function fitText() {
     if (!root) return;
@@ -4731,6 +4764,8 @@ function createVerseChantRenderer() {
   function render(row, contentLanguage, panelLanguages = {}) {
     const fields = panelFields(contentLanguage, panelLanguages);
     const values = fields.map((panel) => chantFieldValue(row, panel.field));
+    const source = splitReference(values[0]);
+    values[0] = source.verse;
     const sanskritLines = sourceLines(values[0]);
     const halfVerseLine = sanskritLines.findIndex((line) => /\u0964\s*$/u.test(line) && !/\u0965\s*$/u.test(line));
     root.dataset.primaryLanguage = fields[1].language;
@@ -4742,7 +4777,8 @@ function createVerseChantRenderer() {
       element.lang = panel.language;
       element.dataset.wrapped = 'false';
       element.classList.toggle('has-vedic-marks', VEDIC_MARKS.test(text));
-      element.replaceChildren(...lines.map((line, lineIndex) => {
+      const caption = index === 0 ? createVerseReference(source.reference) : null;
+      element.replaceChildren(...(caption ? [caption] : []), ...lines.map((line, lineIndex) => {
         const lineElement = globalThis.document?.createElement?.('span') || {
           dataset: {}, classList: { add() {} }, textContent: ''
         };
@@ -4812,6 +4848,7 @@ function createVerseChantRenderer() {
     const availableHeight = panel.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
     const availableWidth = panel.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     if (availableHeight <= 0 || availableWidth <= 0) return;
+    text.style.overflow = '';
     text.dataset.wrapped = 'false';
     const cap = Math.floor(typicalVerseCap(text, availableWidth, availableHeight, maxSize));
     text.dataset.fitCap = String(cap);
@@ -4833,6 +4870,7 @@ function createVerseChantRenderer() {
       return;
     }
     setFitSize(text, wrappedBest || minSize);
+    if (!wrappedBest && text.querySelector('.verse-source-reference')) text.style.overflow = 'auto';
   }
 
   function fitText() {
@@ -5178,7 +5216,8 @@ function renderJourneyDetails(rows, dataset) {
   table.textContent = '';
   rows.forEach((engagement) => {
     const verse = bySid.get(engagement.sid);
-    const sanskrit = oneLine(verse?.source.shloka);
+    const source = splitReference(verse?.source.shloka);
+    const sanskrit = oneLine(source.verse);
     const preferred = state.activeProfile.contentLanguage;
     const meaning = oneLine(verse?.languages[preferred]?.meaning || verse?.languages.en?.meaning);
     const card = document.createElement('article');
@@ -5218,10 +5257,12 @@ function renderJourneyDetails(rows, dataset) {
     const fullShloka = document.createElement('p');
     fullShloka.className = 'journey-expanded-shloka';
     fullShloka.lang = 'sa';
-    fullShloka.textContent = verse?.source.shloka || '—';
+    fullShloka.textContent = source.verse || '—';
     const fullMeaning = document.createElement('p');
     fullMeaning.lang = preferred;
     fullMeaning.textContent = verse?.languages[preferred]?.meaning || verse?.languages.en?.meaning || '—';
+    const cardReference = createVerseReference(source.reference);
+    if (cardReference) cardDetail.append(cardReference);
     cardDetail.append(fullShloka, fullMeaning);
     card.append(cardHead, shloka, meaningLine, cardDetail);
     cards.appendChild(card);
@@ -5260,10 +5301,12 @@ function renderJourneyDetails(rows, dataset) {
     const tableShloka = document.createElement('p');
     tableShloka.className = 'journey-expanded-shloka';
     tableShloka.lang = 'sa';
-    tableShloka.textContent = verse?.source.shloka || '—';
+    tableShloka.textContent = source.verse || '—';
     const tableMeaning = document.createElement('p');
     tableMeaning.lang = preferred;
     tableMeaning.textContent = verse?.languages[preferred]?.meaning || verse?.languages.en?.meaning || '—';
+    const tableReference = createVerseReference(source.reference);
+    if (tableReference) detailCell.append(tableReference);
     detailCell.append(tableShloka, tableMeaning);
     detailRow.appendChild(detailCell);
     table.append(tr, detailRow);

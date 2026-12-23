@@ -1,3 +1,5 @@
+import { renderSourceVerse } from '../verse-reference.js';
+
 const PANELS = [
   { role: 'shloka', panelClass: 'shloka', max: [42, 36], min: 10 },
   { role: 'meaning', panelClass: 'meaning', max: [31, 27], min: 10 },
@@ -37,7 +39,7 @@ export function createGita700Renderer() {
       const text = fieldValue(row, field);
       element.dataset.field = field;
       element.lang = panelLanguage;
-      element.textContent = text || '—';
+      if (panel.role === 'shloka') renderSourceVerse(element, text); else element.textContent = text || '—';
       element.classList.toggle('empty', !text);
     });
     requestAnimationFrame(fitText);
@@ -59,6 +61,7 @@ export function createGita700Renderer() {
       }
     }
     text.style.fontSize = best + 'px';
+    panel.style.overflow = text.querySelector('.verse-source-reference') && (text.scrollHeight > panel.clientHeight - 4 || text.scrollWidth > panel.clientWidth - 4) ? 'auto' : '';
   }
 
   function fitText() {

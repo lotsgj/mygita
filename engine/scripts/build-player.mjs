@@ -35,6 +35,7 @@ const sources = [
   'js/player/audio-player.js',
   'js/player/media-player.js',
   'js/player/text-player.js',
+  'js/player/verse-reference.js',
   'js/player/renderers/gita-700.js',
   'js/player/renderers/gita-yoga.js',
   'js/player/renderers/gita-sara.js',

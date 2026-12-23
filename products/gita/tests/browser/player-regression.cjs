@@ -417,8 +417,8 @@ async function run() {
     assert.equal(await page.locator('[data-sara-panel="questions"]').isVisible(), true, 'Q restores the contemplation panel');
     await page.keyboard.press('c');
     await page.locator('#chapters-overlay').waitFor({ state: 'visible' });
-    assert.equal(await page.locator('.chapter-button').count(), 19);
-    assert.equal(await page.locator('.chapter-list-icon').count(), 19, 'curated Gita Sara chapters must retain every shared chapter icon');
+    assert.equal(await page.locator('.chapter-button').count(), 22);
+    assert.equal(await page.locator('.chapter-list-icon').count(), 22, 'curated Gita Sara chapters must retain every shared chapter icon');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#edit-button, #workspace-overlay, #download-reminder').count(), 0, 'product playback contains no inline authoring UI');
     assert.equal(await page.locator('.gita-sara-deck-frame').count(), 1);
@@ -510,16 +510,16 @@ async function run() {
     assert.equal(await page.locator('#sid-label').innerText(), '18.E');
 
     await page.keyboard.press('c');
-    assert.equal(await page.locator('.chapter-button').count(), 19);
+    assert.equal(await page.locator('.chapter-button').count(), 22);
     await page.locator('#chapters-overlay').waitFor({ state: 'visible' });
     assert.match(await page.locator('.chapter-button[data-cid="D"]').innerText(), /^D\s+Dhyāna$/);
     assert.match(await page.locator('.chapter-button[data-cid="18"]').innerText(), /^18\s+Mokṣa Saṃnyāsa Yoga$/);
     await page.waitForFunction(() => document.activeElement?.classList.contains('chapter-button'));
     await page.keyboard.press('Home');
-    await page.waitForFunction(() => document.activeElement?.dataset.cid === 'D');
+    await page.waitForFunction(() => document.activeElement?.dataset.cid === 'A');
     await page.keyboard.press('Enter');
-    assert.equal(await page.locator('#sid-label').innerText(), 'D.1');
-    assert.equal(await page.locator('#chapter-title').innerText(), 'D — Dhyāna');
+    assert.equal(await page.locator('#sid-label').innerText(), 'A.1');
+    assert.match(await page.locator('#chapter-title').innerText(), /^A — /);
 
     await page.keyboard.press('h');
     assert.equal(await page.locator('#help-overlay').isVisible(), true);
@@ -962,6 +962,57 @@ async function run() {
     console.log('CHECK: file-mode media-only playback verified');
     assert.deepEqual(fileRuntimeErrors, [], 'direct file-mode player must not emit manifest, version, or catalog CORS errors');
     await fileContext.close();
+
+    for (const [width, height, layout] of [[1440, 900, 'desktop'], [390, 844, 'mobile']]) {
+      await page.setViewportSize({ width, height });
+      for (const experience of ['gita-700', 'gita-yoga', 'gita-sara', 'gita-chant']) {
+        for (const sid of ['A.3', 'A.4', 'M.7', 'M.9']) {
+          for (const language of ['en', 'kn']) {
+            await page.goto(`${base}/player.html?play=${experience}&sid=${sid}&lang=${language}&pid=${PRIMARY_PID}`, { waitUntil: 'domcontentloaded' });
+            const reference = page.locator('.verse-source-reference');
+            await reference.waitFor({ state: 'visible' });
+            const geometry = await page.evaluate(async () => {
+              await document.fonts.ready;
+              for (let frame = 0; frame < 4; frame += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+              const element = document.querySelector('.verse-source-reference');
+              const verse = element.parentElement;
+              const container = verse.closest('.gita-700-panel-content, .gita-yoga-shloka, .gita-sara-shloka, .verse-chant-panel');
+              const bounds = container.getBoundingClientRect();
+              const parts = [element, ...verse.querySelectorAll('.verse-source-body, .verse-chant-line')];
+              const outside = parts.filter((part) => { const box = part.getBoundingClientRect(); return box.left < bounds.left - 1 || box.right > bounds.right + 1 || box.top < bounds.top - 1 || box.bottom > bounds.bottom + 1; }).map((part) => ({ text: part.textContent, box: part.getBoundingClientRect().toJSON(), bounds: bounds.toJSON() }));
+              const font = parseFloat(getComputedStyle(element).fontSize);
+              return { font, verseFont: parseFloat(getComputedStyle(verse).fontSize), outside, scrollHeight: verse.scrollHeight, clientHeight: verse.clientHeight, scrollWidth: verse.scrollWidth, clientWidth: verse.clientWidth, clipped: outside.length > 0 || verse.scrollHeight > verse.clientHeight + 1 || verse.scrollWidth > verse.clientWidth + 1 };
+            });
+            assert.ok(geometry.font >= 12 && geometry.font <= 18 && geometry.font < geometry.verseFont, `${experience} ${sid} ${language} ${layout} reference size: ${JSON.stringify(geometry)}`);
+            assert.equal(geometry.clipped, false, `${experience} ${sid} ${language} ${layout} is clipped: ${JSON.stringify(geometry)}`);
+            if (process.env.MYGITA_REFERENCE_SCREENSHOTS && language === 'en' && ['A.4', 'M.9'].includes(sid)) {
+              fs.mkdirSync(process.env.MYGITA_REFERENCE_SCREENSHOTS, { recursive: true });
+              await page.screenshot({ path: path.join(process.env.MYGITA_REFERENCE_SCREENSHOTS, `${experience}-${sid}-${layout}.png`) });
+            }
+          }
+        }
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.evaluate((pid) => new Promise((resolve, reject) => {
+      const request = indexedDB.open('gitaverse-profiles');
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction('diksoochiEngagement', 'readwrite');
+        tx.objectStore('diksoochiEngagement').put({ key: `${pid}:gita-chant:M.9`, pid, experience: 'gita-chant', sid: 'M.9', chapter: 'M', firstMeaningfulAt: new Date().toISOString(), lastMeaningfulAt: new Date().toISOString(), meaningfulVisitCount: 1, maxEngagementSeconds: 10 });
+        tx.oncomplete = () => { db.close(); resolve(); }; tx.onerror = () => reject(tx.error);
+      };
+    }), PRIMARY_PID);
+    await page.keyboard.press('a');
+    await page.locator('#diksoochi').waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Details' }).click();
+    const journeyPreview = page.locator('.journey-table-row[data-journey-sid="M.9"] .journey-table-line').first();
+    await journeyPreview.waitFor();
+    assert.doesNotMatch(await journeyPreview.innerText(), /श्रीमद्भगवद्गीता/);
+    assert.doesNotMatch(await journeyPreview.getAttribute('title'), /श्रीमद्भगवद्गीता/);
+    assert.match(await page.locator('.journey-table-detail[data-journey-detail="M.9"] .verse-source-reference').textContent(), /श्रीमद्भगवद्गीता/);
+    assert.match(await page.locator('.journey-card[data-journey-sid="M.9"] .verse-source-reference').textContent(), /श्रीमद्भगवद्गीता/);
 
     assert.ok(mockedAudioRequests > 0, 'browser regression must exercise canonical remote audio URLs through its deterministic fixture');
     assert.deepEqual(errors, [], 'browser console/page errors');

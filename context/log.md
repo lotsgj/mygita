@@ -172,3 +172,7 @@ Kit `4.20261205-144519` adds contract-declared content fields and separate blank
 ## W-0034 · 2026-12-05 · Codex · S-23 · Media size limits
 Kit `4.20261205-145320` declares shared limits and checks explicit use, MIME type and actual byte count. Boundary, invalid input and module/bundle parity tests pass; engine, unit, contract, Gita, Sukta and platform browser suites pass. Media and Media Admin integration handed to Claude.
 
+## W-0035 · 2026-12-23 · Codex · fix · MA-30 source reference captions
+Changed: split first-line source references for four players and expanded Journey; Media remains unchanged. Player bundles and local MyGita distribution rebuilt.
+Tests: reference helper, unit, contract, Gita browser matrix and Sukta browser pass locally; local screenshot matrix saved to /tmp/mygita-ma30-screenshots. Commit and release pending.
+

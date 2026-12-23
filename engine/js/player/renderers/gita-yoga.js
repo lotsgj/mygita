@@ -1,3 +1,5 @@
+import { renderSourceVerse } from '../verse-reference.js';
+
 const FIELDS = [
   { role: 'shloka', field: 'source.shloka', language: 'sa' },
   { role: 'sanskrit-words', field: 'source.wordByWord', language: 'sa' },
@@ -53,7 +55,7 @@ export function createGitaYogaRenderer() {
       const text = fieldValue(row, field);
       element.dataset.field = field;
       element.lang = language;
-      element.textContent = text || '—';
+      if (role === 'shloka') renderSourceVerse(element, text); else element.textContent = text || '—';
       element.classList.toggle('empty', !text);
     });
     // The existing CSS uses these slot names for visual order; the slot content is semantic.
@@ -88,6 +90,7 @@ export function createGitaYogaRenderer() {
       }
     }
     applyScale(best / 100);
+    entries.forEach(({ element }) => { element.style.overflow = element.querySelector('.verse-source-reference') && (element.scrollHeight > element.clientHeight + 1 || element.scrollWidth > element.clientWidth + 1) ? 'auto' : ''; });
   }
 
   function fitText() {

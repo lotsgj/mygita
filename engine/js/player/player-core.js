@@ -20,6 +20,7 @@ import { I18n } from '../i18n/i18n.js';
 import { VersionHistoryStore } from '../version-history.js';
 import { distribution, setDistribution } from '../distribution.js';
 import { resolvePanelLanguages, languageLabel } from '../language-model.js';
+import { splitReference, createVerseReference } from './verse-reference.js';
 
 const state = {
   dataset: null,
@@ -306,7 +307,8 @@ function renderJourneyDetails(rows, dataset) {
   table.textContent = '';
   rows.forEach((engagement) => {
     const verse = bySid.get(engagement.sid);
-    const sanskrit = oneLine(verse?.source.shloka);
+    const source = splitReference(verse?.source.shloka);
+    const sanskrit = oneLine(source.verse);
     const preferred = state.activeProfile.contentLanguage;
     const meaning = oneLine(verse?.languages[preferred]?.meaning || verse?.languages.en?.meaning);
     const card = document.createElement('article');
@@ -346,10 +348,12 @@ function renderJourneyDetails(rows, dataset) {
     const fullShloka = document.createElement('p');
     fullShloka.className = 'journey-expanded-shloka';
     fullShloka.lang = 'sa';
-    fullShloka.textContent = verse?.source.shloka || '—';
+    fullShloka.textContent = source.verse || '—';
     const fullMeaning = document.createElement('p');
     fullMeaning.lang = preferred;
     fullMeaning.textContent = verse?.languages[preferred]?.meaning || verse?.languages.en?.meaning || '—';
+    const cardReference = createVerseReference(source.reference);
+    if (cardReference) cardDetail.append(cardReference);
     cardDetail.append(fullShloka, fullMeaning);
     card.append(cardHead, shloka, meaningLine, cardDetail);
     cards.appendChild(card);
@@ -388,10 +392,12 @@ function renderJourneyDetails(rows, dataset) {
     const tableShloka = document.createElement('p');
     tableShloka.className = 'journey-expanded-shloka';
     tableShloka.lang = 'sa';
-    tableShloka.textContent = verse?.source.shloka || '—';
+    tableShloka.textContent = source.verse || '—';
     const tableMeaning = document.createElement('p');
     tableMeaning.lang = preferred;
     tableMeaning.textContent = verse?.languages[preferred]?.meaning || verse?.languages.en?.meaning || '—';
+    const tableReference = createVerseReference(source.reference);
+    if (tableReference) detailCell.append(tableReference);
     detailCell.append(tableShloka, tableMeaning);
     detailRow.appendChild(detailCell);
     table.append(tr, detailRow);
