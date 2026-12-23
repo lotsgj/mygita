@@ -4601,7 +4601,7 @@ const TEXT_FIELDS = [
 
 function fieldValue(row, field) { return field.split('.').reduce((value, part) => value && value[part], row) || ''; }
 
-function createGitaSaraRenderer({ translate = (_key, fallback) => fallback, gitaSaraView = 'three_panel', onGitaSaraViewChange = () => {} } = {}) {
+function createGitaSaraRenderer({ translate = (_key, fallback) => fallback, gitaSaraView = 'two_panel', onGitaSaraViewChange = () => {} } = {}) {
   let root;
   let renderedSid = '';
   let questionsVisible = gitaSaraView !== 'two_panel';
@@ -4719,7 +4719,7 @@ function chantFieldValue(row, field) {
   return field.split('.').reduce((value, part) => value && value[part], row) || '';
 }
 
-function createVerseChantRenderer() {
+function createVerseChantRenderer({ textAlignment = 'left' } = {}) {
   let root;
   let resizeObserver = null;
   let fitFrame = 0;
@@ -4738,6 +4738,7 @@ function createVerseChantRenderer() {
     root = container;
     globalThis.document?.documentElement.classList.add('verse-chant-active');
     root.classList.add('verse-chant-root');
+    root.dataset.verseAlignment = textAlignment === 'center' ? 'center' : 'left';
     root.innerHTML = '<div class="verse-chant-panels">' + CHANT_PANELS.map((panel) =>
       '<article class="verse-chant-panel verse-chant-panel-' + panel.role + '" data-panel="' + panel.role + '">' +
         '<div class="verse-chant-text" data-role="' + panel.role + '"></div>' +
@@ -4896,6 +4897,7 @@ function createVerseChantRenderer() {
       globalThis.document?.documentElement.classList.remove('verse-chant-active');
       if (root) {
         root.classList.remove('verse-chant-root');
+        delete root.dataset.verseAlignment;
         root.textContent = '';
       }
       root = null;
@@ -4908,7 +4910,7 @@ const renderers = {
   'player-1': async () => createGita700Renderer(),
   'player-2': async () => createGitaYogaRenderer(),
   'player-3': async (options) => createGitaSaraRenderer(options),
-  'player-4': async () => createVerseChantRenderer()
+  'player-4': async (options) => createVerseChantRenderer({ textAlignment: options.experience.textAlignment })
 };
 
 let experiences = {};
@@ -6041,7 +6043,7 @@ async function startPlayer(dataset, experience, { sid = requestedSid } = {}) {
     return goToExperienceSelection(state.activeProfile, { source: 'invalid_resume' });
   }
   const gitaSaraView = play === 'gita-sara'
-    ? (await profileStore.getGitaSaraView(state.activeProfile.pid).catch(() => null)) || 'three_panel'
+    ? (await profileStore.getGitaSaraView(state.activeProfile.pid).catch(() => null)) || 'two_panel'
     : null;
   state.renderer = await experience.load({
     translate,

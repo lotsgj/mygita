@@ -24,7 +24,7 @@
 }
 [data-role="transliteration"] { color: #684c39; line-height: 1.65; font-family: var(--font-sans, sans-serif); }
 [data-role="meaning"] { color: #26384a; line-height: 1.58; font-family: var(--font-sans, sans-serif); }
-[data-role="word"] { color: #45565d; line-height: 1.55; text-align: left; }
+[data-role="word"] { color: #45565d; line-height: 1.55; text-align: center; }
 .gita-700-text.empty { color: #a59d91 !important; font-style: italic; font-family: inherit !important; }
 
 @media (max-width: 760px) {

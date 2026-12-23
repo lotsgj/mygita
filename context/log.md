@@ -176,3 +176,11 @@ Kit `4.20261205-145320` declares shared limits and checks explicit use, MIME typ
 Changed: split first-line source references for four players and expanded Journey; Media remains unchanged. Player bundles and local MyGita distribution rebuilt.
 Tests: reference helper, unit, contract, Gita browser matrix and Sukta browser pass locally; local screenshot matrix saved to /tmp/mygita-ma30-screenshots. Commit and release pending.
 
+## 2026-12-23 · Codex · fix · Experience text alignment
+Changed: Gita Chant config centres player-4 text, including wrapped lines; Sukta retains left alignment. Gita Sara and Gita 700 centre word-by-word meaning.
+Tests: Gita and Sukta browser regressions and 30 contract tests pass locally; includes desktop, mobile and wrapped chant text.
+
+## 2026-12-23 · Codex · S-15 · Gita Sara question default
+Changed: profiles without a saved choice open Gita Sara in two-panel mode; saved questions-on/off choices remain authoritative.
+Tests: Gita and Sukta browser regressions and 30 contract tests pass locally, including new mobile/desktop defaults and persistence.
+

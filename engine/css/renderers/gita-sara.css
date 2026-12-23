@@ -12,7 +12,7 @@
 .gita-sara-shloka { color: #33261e; font-size: clamp(19px, 1.55vw, 26px); font-weight: 560; line-height: 1.5; }
 .gita-sara-transliteration { color: #5e5145; font-size: clamp(13px, 1.08vw, 17px); line-height: 1.5; }
 .gita-sara-meaning { color: #26384a; font-size: clamp(16px, 1.3vw, 20px); line-height: 1.5; }
-.gita-sara-word { color: #56646a; font-size: clamp(11px, .92vw, 14px); line-height: 1.5; opacity: .9; }
+.gita-sara-word { color: #56646a; font-size: clamp(11px, .92vw, 14px); line-height: 1.5; opacity: .9; text-align: center; }
 .gita-sara-root.gita-sara-questions-hidden .gita-sara-shloka { font-size: clamp(23px, 2.15vw, 36px); }
 .gita-sara-root.gita-sara-questions-hidden .gita-sara-transliteration { font-size: clamp(14px, 1.3vw, 20px); }
 .gita-sara-root.gita-sara-questions-hidden .gita-sara-meaning { font-size: clamp(18px, 1.7vw, 28px); }

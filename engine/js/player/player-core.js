@@ -1132,7 +1132,7 @@ async function startPlayer(dataset, experience, { sid = requestedSid } = {}) {
     return goToExperienceSelection(state.activeProfile, { source: 'invalid_resume' });
   }
   const gitaSaraView = play === 'gita-sara'
-    ? (await profileStore.getGitaSaraView(state.activeProfile.pid).catch(() => null)) || 'three_panel'
+    ? (await profileStore.getGitaSaraView(state.activeProfile.pid).catch(() => null)) || 'two_panel'
     : null;
   state.renderer = await experience.load({
     translate,

@@ -20,7 +20,7 @@ function chantFieldValue(row, field) {
   return field.split('.').reduce((value, part) => value && value[part], row) || '';
 }
 
-export function createVerseChantRenderer() {
+export function createVerseChantRenderer({ textAlignment = 'left' } = {}) {
   let root;
   let resizeObserver = null;
   let fitFrame = 0;
@@ -39,6 +39,7 @@ export function createVerseChantRenderer() {
     root = container;
     globalThis.document?.documentElement.classList.add('verse-chant-active');
     root.classList.add('verse-chant-root');
+    root.dataset.verseAlignment = textAlignment === 'center' ? 'center' : 'left';
     root.innerHTML = '<div class="verse-chant-panels">' + CHANT_PANELS.map((panel) =>
       '<article class="verse-chant-panel verse-chant-panel-' + panel.role + '" data-panel="' + panel.role + '">' +
         '<div class="verse-chant-text" data-role="' + panel.role + '"></div>' +
@@ -197,6 +198,7 @@ export function createVerseChantRenderer() {
       globalThis.document?.documentElement.classList.remove('verse-chant-active');
       if (root) {
         root.classList.remove('verse-chant-root');
+        delete root.dataset.verseAlignment;
         root.textContent = '';
       }
       root = null;

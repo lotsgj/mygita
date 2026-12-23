@@ -7,7 +7,7 @@ const renderers = {
   'player-1': async () => createGita700Renderer(),
   'player-2': async () => createGitaYogaRenderer(),
   'player-3': async (options) => createGitaSaraRenderer(options),
-  'player-4': async () => createVerseChantRenderer()
+  'player-4': async (options) => createVerseChantRenderer({ textAlignment: options.experience.textAlignment })
 };
 
 let experiences = {};

@@ -15,7 +15,7 @@ On mobile, each language panel receives the full vertical player area between th
 
 ## Text fitting
 
-The fitter preserves authored source lines, considers both width and height, and chooses the largest bounded size that fits within padding on all four edges. It does not split words. When an unusually long source line would force an unreadably small no-wrap size, the renderer may wrap only at spaces or hyphens, applies a hanging indent and left-aligns the resulting long-form block. Ordinary verse units remain unwrapped and left-aligned consistently across panels. Script-specific line heights protect Devanagari and Kannada conjuncts and Vedic accent marks, while per-script scale factors keep the three panels optically related. Short verses are capped so they do not balloon between adjacent SIDs.
+The fitter preserves authored source lines, considers both width and height, and chooses the largest bounded size that fits within padding on all four edges. It does not split words. When an unusually long source line would force an unreadably small no-wrap size, the renderer may wrap only at spaces or hyphens. Gita Chant centres both ordinary and wrapped lines across all panels; this alignment is configured per experience for the shared renderer. Script-specific line heights protect Devanagari and Kannada conjuncts and Vedic accent marks, while per-script scale factors keep the three panels optically related. Short verses are capped so they do not balloon between adjacent SIDs.
 
 ## Shared player behavior
 

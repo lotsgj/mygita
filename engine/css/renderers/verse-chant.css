@@ -63,6 +63,8 @@
   padding-left: .7em;
   text-indent: -.7em;
 }
+.verse-chant-root[data-verse-alignment="center"] .verse-chant-text { text-align: center; }
+.verse-chant-root[data-verse-alignment="center"] .verse-chant-text[data-wrapped="true"] .verse-chant-line { padding-left: 0; text-indent: 0; }
 .verse-chant-text.empty { color: #8c877d; font-style: italic; font-weight: 400; opacity: .72; }
 
 @media (max-width: 760px) {

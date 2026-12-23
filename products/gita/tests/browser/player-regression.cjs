@@ -130,7 +130,7 @@ async function assertChantSourceLines(page, expectedCount) {
     assert.deepEqual(result.visualLines, Array(expectedCount).fill(1), `${result.language} source lines must not wrap`);
     assert.equal(result.wrapped, 'false', `${result.language} must not use fallback wrapping`);
     assert.ok(result.fontSize <= result.fitCap * 1.05 + 1, `${result.language} must respect the typical-verse size cap`);
-    assert.equal(result.textAlign, 'left', `${result.language} must use Player-4's consistent left alignment`);
+    assert.equal(result.textAlign, 'center', `${result.language} Gita Chant text must be centred`);
     assert.equal(result.wordBreak, 'normal');
     assert.equal(result.overflowWrap, 'normal');
   });
@@ -296,7 +296,7 @@ async function run() {
     })));
     assert.ok(longRows.some((row) => row.wrapped === 'true'), 'a long closing unit must use fallback wrapping on a narrow viewport');
     longRows.filter((row) => row.wrapped === 'true').forEach((row) => {
-      assert.equal(row.textAlign, 'left', 'wrapped prose must be left aligned');
+      assert.equal(row.textAlign, 'center', 'wrapped Gita Chant text must be centred');
       assert.equal(row.wordBreak, 'normal', 'wrapped prose must not split words');
       assert.equal(row.overflowWrap, 'normal', 'wrapped prose must only break at normal opportunities');
       assert.equal(row.fitsHeight, true, 'wrapped prose must still fit the panel height');
@@ -370,6 +370,13 @@ async function run() {
 
     await page.goto(`${base}/player.html?play=gita-sara&sid=2.47&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
     await page.locator('.gita-sara-layout').waitFor();
+    assert.equal(await page.locator('.gita-sara-word').evaluate((element) => getComputedStyle(element).textAlign), 'center', 'Gita Sara word-by-word text must be centred');
+    assert.equal(await page.locator('[data-sara-panel="questions"]').isHidden(), true, 'a profile without a saved preference starts with questions hidden');
+    await page.keyboard.press('q');
+    await page.locator('[data-sara-panel="questions"]').waitFor({ state: 'visible' });
+    await page.goto(`${base}/player.html?play=gita-sara&sid=2.47&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
+    await page.locator('[data-sara-panel="questions"]').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('[data-sara-panel="questions"]').isVisible(), true, 'a saved questions-on choice survives reload');
     assert.equal(await page.locator('#sid-label').innerText(), '2.47');
     assert.equal(await page.locator('[data-sara-panel]').count(), 3);
     assert.equal(await page.locator('.gita-sara-deck-frame').count(), 1, 'the associated Google deck is rendered without placeholder media');
@@ -472,6 +479,7 @@ async function run() {
     assert.equal(await page.locator('#help-button .top-menu-label').innerText(), 'Help');
     assert.match(await page.locator('#chapter-title').innerText(), /^6 — /);
     assert.equal(await page.locator('.gita-700-panel').count(), 4);
+    assert.equal(await page.locator('.gita-700-panel-word [data-role="word"]').evaluate((element) => getComputedStyle(element).textAlign), 'center', 'Gita 700 word-by-word text must be centred');
     assert.equal(await page.locator('[data-role="shloka"]').getAttribute('lang'), 'sa');
     assert.equal(await page.locator('[data-role="meaning"]').getAttribute('lang'), 'kn');
     assert.match(await page.locator('[data-role="shloka"]').evaluate((element) => getComputedStyle(element).fontFamily), /Gitaverse Noto Sans/);
@@ -746,6 +754,12 @@ async function run() {
     await mobilePage.goto(`${base}/player.html?play=gita-700&sid=6.7`, { waitUntil: 'networkidle' });
     await createProfile(mobilePage, 'Mobile Regression');
     assert.equal(await mobilePage.locator('#diksoochi-journey-empty').isVisible(), true, 'mobile Diksoochi must show its compact journey state');
+    for (const experience of ['gita-700', 'gita-sara']) {
+      await mobilePage.goto(`${base}/player.html?play=${experience}&sid=2.47&pid=${MOBILE_PID}`, { waitUntil: 'domcontentloaded' });
+      const word = mobilePage.locator('[data-role="word"]');
+      await word.waitFor({ state: 'visible' });
+      assert.equal(await word.evaluate((element) => getComputedStyle(element).textAlign), 'center', `${experience} word-by-word text must be centred on mobile`);
+    }
     await mobilePage.goto(`${base}/player.html?play=gita-yoga&sid=1.1&pid=${MOBILE_PID}`, { waitUntil: 'networkidle' });
     const yogaBoxes = await mobilePage.locator('.gita-yoga-panel').evaluateAll((panels) => panels.map((panel) => {
       const box = panel.getBoundingClientRect();
@@ -757,6 +771,9 @@ async function run() {
     assert.equal(await mobilePage.locator('[data-role="sanskrit-words"]').evaluate((words) => words.getBoundingClientRect().top > document.querySelector('[data-role="shloka"]').getBoundingClientRect().top), true, 'mobile must retain shloka before Sanskrit word-by-word text');
     await mobilePage.goto(`${base}/player.html?play=gita-sara&sid=2.47&lang=en&pid=${MOBILE_PID}`, { waitUntil: 'domcontentloaded' });
     await mobilePage.locator('.gita-sara-layout').waitFor();
+    assert.equal(await mobilePage.locator('[data-sara-panel="questions"]').isHidden(), true, 'questions start hidden for a new mobile profile');
+    await mobilePage.keyboard.press('q');
+    await mobilePage.locator('[data-sara-panel="questions"]').waitFor({ state: 'visible' });
     const saraMobileBoxes = await mobilePage.locator('[data-sara-panel]').evaluateAll((panels) => panels.map((panel) => ({ left: panel.getBoundingClientRect().left, top: panel.getBoundingClientRect().top })));
     assert.equal(new Set(saraMobileBoxes.map(({ left }) => Math.round(left))).size, 1, 'mobile Gita Sara panels must share one column');
     assert.ok(saraMobileBoxes.every(({ top }, index) => index === 0 || top > saraMobileBoxes[index - 1].top), 'mobile Gita Sara panels must stack in text, media, question order');

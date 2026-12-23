@@ -11,7 +11,7 @@ const TEXT_FIELDS = [
 
 function fieldValue(row, field) { return field.split('.').reduce((value, part) => value && value[part], row) || ''; }
 
-export function createGitaSaraRenderer({ translate = (_key, fallback) => fallback, gitaSaraView = 'three_panel', onGitaSaraViewChange = () => {} } = {}) {
+export function createGitaSaraRenderer({ translate = (_key, fallback) => fallback, gitaSaraView = 'two_panel', onGitaSaraViewChange = () => {} } = {}) {
   let root;
   let renderedSid = '';
   let questionsVisible = gitaSaraView !== 'two_panel';
