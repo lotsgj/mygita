@@ -345,6 +345,7 @@ async function run() {
     assert.equal(await page.locator('[data-language-panel="en"]').evaluate((element) => element.getBoundingClientRect().left < document.querySelector('[data-language-panel="kn"]').getBoundingClientRect().left), true, 'English must be the primary desktop panel for English content');
     await assertYogaTopColumnsDoNotOverlap(page);
     assert.notEqual(await page.locator('[data-role="shloka"]').innerText(), '—');
+    await page.waitForFunction(() => /^https:\/\/media\.gitajyoti\.org\/audio\/bhagavad-gita\/chanting-aj-padma-aj-vijay-learn-mode\/.*\.ogg\?/.test(document.querySelector('#audio')?.getAttribute('src') || ''));
     assert.match(await page.locator('#audio').getAttribute('src'), /^https:\/\/media\.gitajyoti\.org\/audio\/bhagavad-gita\/chanting-aj-padma-aj-vijay-learn-mode\/.*\.ogg\?/);
     await page.keyboard.press('l');
     await page.getByRole('button', { name: 'ಕನ್ನಡ' }).click();
