@@ -184,3 +184,7 @@ Tests: Gita and Sukta browser regressions and 30 contract tests pass locally; in
 Changed: profiles without a saved choice open Gita Sara in two-panel mode; saved questions-on/off choices remain authoritative.
 Tests: Gita and Sukta browser regressions and 30 contract tests pass locally, including new mobile/desktop defaults and persistence.
 
+## W-0036 · 2026-12-24 · Codex · S-23 · Navigation views
+Changed: Kit 4.20261224-114818 adds navigation contracts, validation, reads, publication checks and edit plans; the player supports localized hierarchical views, per-profile choice and canonical fallback. Media remains unchanged.
+Tests: 116 unit, 30 contract, 6 engine and 8 product tests pass; Gita, Sukta, platform, Rachana and staged navigation browser checks pass. Previous engine rejects the staged new minimum; current engine loads old Media; Gita offline reload passes. App deployment and Claude's Media/Admin migration remain.
+

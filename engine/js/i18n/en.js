@@ -1,5 +1,6 @@
 export const EN_MESSAGES = {
   'profile.create': 'Create your profile', 'profile.edit': 'Edit profile',
+  'navigation.view': 'View',
   'profile.intro.create': 'Profiles keep each person’s language and experience separate on this device.',
   'profile.intro.edit': 'Keep this profile’s local preferences up to date.',
   'profile.appLanguage': 'App language', 'profile.contentLanguage': 'Preferred Gita content language',

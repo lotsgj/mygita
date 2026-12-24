@@ -1,7 +1,7 @@
 # Content-Kit 4 variant contract
 
 **Status:** Partial  
-**Last updated:** 5 December 2026
+**Last updated:** 24 December 2026
 
 Content-Kit 4 makes content variation explicit data. Its executable contract is frozen and the Media/MyGita integration is complete locally and remotely. Canonical CK4 registries are authoritative; the existing renderers consume an explicitly isolated `runtime_view` until their normalized input layer is replaced. Files under `runtime/` are generated, read-only projections rebuilt during publication.
 
@@ -46,6 +46,14 @@ Variant registries live at `registry/<type>/<part>-variants.csv`; rendition regi
 Item keys follow each part contract's declared key components. A single component remains unchanged; compound components join with `:` in declaration order, so `sid + order` becomes `1.1:2`. The default variant of a part defines its `expected_keys`; coverage compares every other variant with that stable baseline.
 
 ## Composition and configured experiences
+
+### Navigation views
+
+An experience may declare `navigation: { views, view_names, groups, group_names }` in its book manifest. The name mappings are keyed by language and every path, including each view's sequence, is a logical, inventoried path also declared by the book. `navigation-views` uses `view_id#order#enabled#type#sequence`; type is `chapter` or `grouped`. Localized `navigation-view-names` use `view_id#name`; `navigation-groups` uses `view_id#group_id#parent_id#chapter`; localized `navigation-group-names` use `view_id#group_id#name`; and `navigation-sequence` uses `position#group_id#sid#role`. A chapter view references the existing experience sequence. Grouped views may have nested groups and use chapter names and icons when `chapter` is set. The order of groups comes from first appearance in the sequence. A view may omit verses but cannot repeat them or add verses outside the experience.
+
+`listNavigationViews(media, bookId, experienceId, language)`, `readNavigationView(media, bookId, experienceId, viewId, language)`, `navigationCoverage(media, bookId, experienceId, viewId)` and `validateNavigationViews(media, bookId, experienceId)` read the snapshot. Names fall back to English; missing Kannada names are warnings. Validation rejects invalid trees, empty groups or sequences, noncontiguous groups, unknown or duplicate verses, and the absence of an enabled view. The player falls back to its canonical chapter order if optional navigation is absent or invalid.
+
+`planNavigationViewMutation`, `planNavigationGroupMutation` and `planNavigationVerseMutation` take `media`, an input containing `book_id`, `experience_id`, the relevant `view_id` and `operation`, and `{ hashText }`. They return full writes, preconditions, affected publication files, a `validation` report and `impact`; `mutationSnapshot` previews the result. View operations are `add`, `change`, `move` and `remove`; group operations are `add`, `change`, `move` and `remove`; verse operations are `add`, `change`, `move` and `remove`. Moves use one-based `position` for views and verses and `before_group_id` for group siblings. New views receive a new sequence path in `values.sequence`; names are supplied by language in `names`. Group moves include descendant verses. Nonempty groups and the last enabled view cannot be removed or disabled. An incomplete draft may be staged but publication blocks on validation errors.
 
 Composition rows name a binding slot, structured collection identity and logical item key. They never name a variant. Product experience configuration defines each slot's content type, part, semantic preferences, rendition preferences, profile-language behavior and the composition fields that supply collection and item identity. `configuredExperiences()` normalizes Gita and Sukta configurations and their existing composition files into the same kit-4 rows. The player and Media Admin therefore consume one binding declaration without `audioBinding` or UI-side interpretation.
 

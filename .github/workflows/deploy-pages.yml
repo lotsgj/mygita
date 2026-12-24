@@ -73,6 +73,10 @@ jobs:
         timeout-minutes: 8
         run: pnpm run test:gita:browser
 
+      - name: Run navigation browser regression
+        timeout-minutes: 3
+        run: pnpm run test:navigation-browser
+
       - name: Run Sukta browser regression
         timeout-minutes: 5
         run: pnpm run test:sukta:browser

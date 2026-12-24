@@ -373,11 +373,12 @@ class ProfileStore {
     settings.delete(`gitaSaraView:${key}`);
     settings.delete(`selectedProduct:${key}`);
     const panelPrefix = `panelLanguages:${key}:`;
+    const navigationPrefix = `navigationView:${key}:`;
     const settingsCursor = settings.openCursor();
     settingsCursor.onsuccess = () => {
       const cursor = settingsCursor.result;
       if (!cursor) return;
-      if (String(cursor.key).startsWith(panelPrefix)) cursor.delete();
+      if (String(cursor.key).startsWith(panelPrefix) || String(cursor.key).startsWith(navigationPrefix)) cursor.delete();
       cursor.continue();
     };
     transaction.objectStore(RESUME_STORE).delete(key);
@@ -532,6 +533,21 @@ class ProfileStore {
     const store = transaction.objectStore(SETTINGS_STORE);
     if (!value || !Object.keys(value).length) store.delete(key);
     else store.put({ key, value: { ...value } });
+    await transactionDone(transaction);
+  }
+
+  async getNavigationView(pid, productId, bookId, experienceId) {
+    await this.open();
+    const key = `navigationView:${profileKey(pid)}:${JSON.stringify([productId, bookId, experienceId])}`;
+    const transaction = this.database.transaction(SETTINGS_STORE, 'readonly');
+    return (await requestResult(transaction.objectStore(SETTINGS_STORE).get(key)))?.value || null;
+  }
+
+  async setNavigationView(pid, productId, bookId, experienceId, viewId) {
+    await this.open();
+    const key = `navigationView:${profileKey(pid)}:${JSON.stringify([productId, bookId, experienceId])}`;
+    const transaction = this.database.transaction(SETTINGS_STORE, 'readwrite');
+    transaction.objectStore(SETTINGS_STORE).put({ key, value: String(viewId) });
     await transactionDone(transaction);
   }
 

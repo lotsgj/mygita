@@ -18,6 +18,7 @@
     "test:browser": "VERSES_ENGINE_ROOT=$PWD/engine node products/gita/tests/browser/player-regression.cjs",
     "test:docs-browser": "node engine/tests/browser/docs.cjs",
     "test:platform-browser": "node engine/tests/browser/platform.cjs",
+    "test:navigation-browser": "node engine/tests/browser/navigation-views.cjs",
     "test:events": "node --test engine/tests/unit/event-bus.test.mjs",
     "test:gita": "node --test products/gita/tests/contract/*.test.mjs",
     "test:sukta": "node --test products/sukta/tests/contract/*.test.mjs",

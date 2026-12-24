@@ -359,6 +359,37 @@ test('runtime views are generated, read-only and rebuilt from canonical content 
   assert.match(runtimeWrite.text, /publish acceptance/);
 });
 
+test('publication preserves navigation declarations and blocks invalid staged views', async () => {
+  const original = await openMedia(readText);
+  const book = original.books.find((entry) => entry.id === 'bhagavad-gita');
+  const manifest = structuredClone(book.manifest);
+  const experience = manifest.experiences.find((entry) => entry.id === 'gita-sara');
+  const prefix = 'book/bhagavad-gita/experience/gita-sara/';
+  const files = {
+    [`${prefix}views.csv`]: ['navigation-views', `view_id#order#enabled#type#sequence\nchapters#1#true#chapter#${prefix}sequence.csv\ntopic#2#true#grouped#${prefix}topic.csv\n`],
+    [`${prefix}views_en.csv`]: ['navigation-view-names', 'view_id#name\nchapters#Chapters\ntopic#Topic\n'],
+    [`${prefix}groups.csv`]: ['navigation-groups', 'view_id#group_id#parent_id#chapter\ntopic#one##\n'],
+    [`${prefix}groups_en.csv`]: ['navigation-group-names', 'view_id#group_id#name\ntopic#one#One\n'],
+    [`${prefix}topic.csv`]: ['navigation-sequence', 'position#group_id#sid#role\n1#one#1.1#anchor\n']
+  };
+  experience.navigation = { views: `${prefix}views.csv`, view_names: { en: `${prefix}views_en.csv` }, groups: `${prefix}groups.csv`, group_names: { en: `${prefix}groups_en.csv` } };
+  const fileIndex = new Map(original.fileIndex);
+  for (const [file, [contract, text]] of Object.entries(files)) { manifest.files.push({ path: file, hash: await hashText(text) }); fileIndex.set(file, { path: file, contract }); }
+  const stagedRead = (file) => files[file] ? Promise.resolve(files[file][1]) : readText(file);
+  const staged = { ...original, fileIndex, books: original.books.map((entry) => entry.id === book.id ? { ...entry, manifest } : entry), readText: stagedRead };
+  const experienceNode = (await contentTree(staged, book.id)).find((node) => node.kind === 'experience' && node.id === 'gita-sara');
+  assert.equal(experienceNode.files.find((file) => file.path === `${prefix}views_en.csv`).language, 'en');
+  assert.ok(experienceNode.files.some((file) => file.path === `${prefix}topic.csv`));
+  const hashOf = async (file, replacement = null) => hashText(replacement ?? await stagedRead(file));
+  const result = await publish(staged, { readText: stagedRead, hashOf });
+  assert.deepEqual(result.problems.blocking, []);
+  const manifestWrite = result.writes.find((entry) => entry.path === book.manifestPath);
+  assert.deepEqual(JSON.parse(manifestWrite.text).experiences.find((entry) => entry.id === 'gita-sara').navigation, experience.navigation);
+  files[`${prefix}topic.csv`][1] = files[`${prefix}topic.csv`][1].replace('1.1', '99.99');
+  const invalid = await publish(staged, { readText: stagedRead, hashOf });
+  assert.ok(invalid.problems.blocking.some((problem) => /unknown SID/i.test(problem.message)));
+});
+
 test('item mutation plans add, change and remove through a validated snapshot', async () => {
   const media = await openMedia(readText);
   const target = { book_id: 'bhagavad-gita', content_type: 'question', collection_id: 'gita-sara-contemplations', part: 'text', variant_id: 'text-en' };

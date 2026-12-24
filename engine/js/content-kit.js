@@ -10,6 +10,7 @@ import {
   VERSE_CATALOG_HEADERS, VERSE_LOCALIZED_REGISTRY_HEADERS, compositionHeaderRule, localizedRegistryHeaderRule
 } from './player/collection-contracts.js';
 import { decode, encode, parseCollectionTable } from './player/collection-data.js';
+import { loadNavigationModel, validateNavigationModel, readNavigationModel, navigationModelCoverage } from './player/navigation-views.js';
 
 export const KIT_API = 4;
 export const KIT_VERSION = CONTENT_KIT_V4_VERSION;
@@ -35,6 +36,11 @@ const csv = (id, role, headers, key, locked = key, extra = {}) => Object.freeze(
 const json = (id, role, { editable = true, generated = false, references = [], contentModel = 'single', entityType = role } = {}) => Object.freeze({ id, format: 'json', role, contentModel, entityType, key: Object.freeze(['path']), locked: Object.freeze([]), fields: Object.freeze({ json: Object.freeze({ type: 'json' }) }), views: Object.freeze([]), references: Object.freeze(references), editable, generated });
 
 const CONTRACTS = Object.freeze({
+  'navigation-views': csv('navigation-views', 'navigation', ['view_id', 'order', 'enabled', 'type', 'sequence'], ['view_id'], ['view_id'], { fields: { view_id: field('text', { required: true }), order: field('number', { required: true }), enabled: field('enum', { required: true, values: ['true', 'false'] }), type: field('enum', { required: true, values: ['chapter', 'grouped'] }), sequence: field('media-path', { required: true }) }, references: [{ field: 'sequence', target: 'file' }] }),
+  'navigation-view-names': csv('navigation-view-names', 'navigation', ['view_id', 'name'], ['view_id'], ['view_id'], { fields: { name: field('text', { required: true }) } }),
+  'navigation-groups': csv('navigation-groups', 'navigation', ['view_id', 'group_id', 'parent_id', 'chapter'], ['view_id', 'group_id']),
+  'navigation-group-names': csv('navigation-group-names', 'navigation', ['view_id', 'group_id', 'name'], ['view_id', 'group_id'], undefined, { fields: { name: field('text', { required: true }) } }),
+  'navigation-sequence': csv('navigation-sequence', 'navigation', ['position', 'group_id', 'sid', 'role'], ['position'], ['position'], { fields: { position: field('number', { required: true }), group_id: field('text', { required: true }), sid: field('text', { required: true }), role: field('enum', { values: ['', 'anchor', 'power'] }) }, references: [{ field: 'sid', target: 'verse' }] }),
   'book-chapters': csv('book-chapters', 'registry', ['cid', 'order'], ['cid'], ['cid'], { fields: { cid: field('text', { required: true }), order: field('number', { required: true }) } }),
   'book-chapter-names': csv('book-chapter-names', 'registry', ['cid', 'name'], ['cid'], ['cid'], { fields: { cid: field('text', { required: true }), name: field('text', { required: true }) } }),
   'ck4-collection-registry': csv('ck4-collection-registry', 'registry', ['collection_id', 'contributors', 'license', 'source'], ['collection_id']),
@@ -398,7 +404,14 @@ export async function contentTree(media, bookId) {
   ];
   addNode('runtime', bookId, 'Generated runtime view', runtimePaths);
   for (const experience of book.manifest.experiences || []) {
-    addNode('experience', experience.id, experience.id, experience.files || []);
+    const navigation = experience.navigation || {};
+    for (const [language, path] of Object.entries(navigation.view_names || {})) languageByPath.set(path, language);
+    for (const [language, path] of Object.entries(navigation.group_names || {})) languageByPath.set(path, language);
+    const navigationPaths = [navigation.views, navigation.groups, ...Object.values(navigation.view_names || {}), ...Object.values(navigation.group_names || {})];
+    if (navigation.views && media.fileIndex.has(navigation.views)) {
+      try { for (const item of readItems(media.fileIndex.get(navigation.views), await media.readText(navigation.views)).items) navigationPaths.push(item.values.sequence); } catch { /* An invalid view remains available to inspect and repair. */ }
+    }
+    addNode('experience', experience.id, experience.id, [...(experience.files || []), ...navigationPaths]);
   }
   addNode('manifest', 'manifest', 'manifest', [book.manifestPath]);
   const remaining = [...listed].filter((path) => !claimed.has(path)); if (remaining.length) addNode('other', 'other', 'other', remaining);
@@ -411,6 +424,57 @@ function mutationBook(media, bookId) {
   const book = media?.books?.find((entry) => entry.id === bookId);
   if (!book?.manifest) throw kitError(book?.problems?.[0]?.message || `Unknown book ${bookId}.`);
   return book;
+}
+
+async function navigationSnapshot(media, bookId, experienceId) {
+  const book = mutationBook(media, bookId);
+  const experience = (book.manifest.experiences || []).find((entry) => entry?.id === experienceId);
+  if (!experience) throw kitError(`Unknown experience ${experienceId}.`);
+  if (!experience.navigation) return null;
+  const declared = new Set(manifestPaths(book.manifest));
+  const readRows = async (path, contract) => {
+    path = safeMediaPath(path);
+    const file = media.fileIndex.get(path);
+    if (!declared.has(path) || !file || file.contract !== contract) throw kitError(`Navigation resource ${path} must be declared and inventoried as ${contract}.`, { path });
+    const text = await media.readText(path);
+    const problems = checkFile(file, text);
+    if (problems.length) throw kitError(problems[0].message, problems[0]);
+    return readItems(file, text).items.map((item) => item.values);
+  };
+  const sourcePath = book.manifest.runtime_view?.verses?.masters?.sa;
+  const chapterPath = book.manifest.chapters?.structural;
+  if (!sourcePath || !chapterPath) throw kitError('Navigation requires a source master and chapter registry.');
+  const canonical = await readRows(sourcePath, 'source-master');
+  const chapters = await readRows(chapterPath, 'book-chapters');
+  const chapterNames = {};
+  for (const [language, path] of Object.entries(book.manifest.chapters.localized || {})) {
+    chapterNames[language] = Object.fromEntries((await readRows(path, 'book-chapter-names')).map((row) => [row.cid, row.name]));
+  }
+  const sequencePaths = (experience.files || []).filter((path) => media.fileIndex.get(path)?.contract === 'sequence');
+  if (sequencePaths.length !== 1) throw kitError(`Experience ${experienceId} requires exactly one canonical sequence.`);
+  const experienceSids = (await readRows(sequencePaths[0], 'sequence')).map((row) => row.sid);
+  return loadNavigationModel({ declaration: experience.navigation, readRows, canonical, experienceSids, chapters, chapterNames });
+}
+
+export async function validateNavigationViews(media, bookId, experienceId) {
+  const model = await navigationSnapshot(media, bookId, experienceId);
+  return model ? validateNavigationModel(model) : { errors: [], warnings: [] };
+}
+
+export async function listNavigationViews(media, bookId, experienceId, language = 'en') {
+  const model = await navigationSnapshot(media, bookId, experienceId);
+  if (!model) return [];
+  return [...model.views].sort((a, b) => Number(a.order) - Number(b.order)).map((view) => ({ ...view, name: (model.viewNames[language] || []).find((row) => row.view_id === view.view_id)?.name || (model.viewNames.en || []).find((row) => row.view_id === view.view_id)?.name || view.view_id }));
+}
+
+export async function readNavigationView(media, bookId, experienceId, viewId, language = 'en') {
+  const model = await navigationSnapshot(media, bookId, experienceId);
+  return model ? readNavigationModel(model, viewId, language) : null;
+}
+
+export async function navigationCoverage(media, bookId, experienceId, viewId) {
+  const model = await navigationSnapshot(media, bookId, experienceId);
+  return model ? navigationModelCoverage(model, viewId) : null;
 }
 
 function runtimePaths(manifest) {
@@ -447,6 +511,149 @@ async function mutationPlan(media, book, operation, specifications, hashText) {
     }));
   }
   return Object.freeze({ operation, book_id: book.id, writes: Object.freeze(writes), affected: mutationAffected(media, book) });
+}
+
+function navigationRowsText(contract, rows) {
+  const headers = CONTRACTS[contract].headers;
+  return `${headers.join('#')}\n${rows.map((row) => headers.map((name) => encode(row[name] ?? '')).join('#')).join('\n')}${rows.length ? '\n' : ''}`;
+}
+
+export async function planNavigationVerseMutation(media, input, { hashText } = {}) {
+  const book = mutationBook(media, input.book_id);
+  const model = await navigationSnapshot(media, input.book_id, input.experience_id);
+  if (!model) throw kitError('Experience has no navigation declaration.');
+  const view = model.views.find((entry) => entry.view_id === input.view_id);
+  if (!view || view.type !== 'grouped') throw kitError('Verse edits require a grouped navigation view.');
+  const rows = model.sequences[view.sequence];
+  const index = rows.findIndex((row) => row.sid === input.sid);
+  if (input.operation === 'add') {
+    if (index >= 0) throw kitError(`SID ${input.sid} is already in this view.`);
+    const position = input.position == null ? rows.length + 1 : Number(input.position);
+    if (!Number.isInteger(position) || position < 1 || position > rows.length + 1) throw kitError('Invalid verse position.');
+    rows.splice(position - 1, 0, { sid: input.sid, group_id: input.group_id || '', role: input.role || '' });
+  } else {
+    if (index < 0) throw kitError(`SID ${input.sid} is not in this view.`);
+    if (input.operation === 'remove') rows.splice(index, 1);
+    else if (input.operation === 'change') Object.assign(rows[index], Object.fromEntries(['group_id', 'role'].filter((key) => Object.hasOwn(input, key)).map((key) => [key, input[key]])));
+    else if (input.operation === 'move') {
+      const position = Number(input.position);
+      if (!Number.isInteger(position) || position < 1 || position > rows.length) throw kitError('Invalid verse position.');
+      const [row] = rows.splice(index, 1);
+      if (Object.hasOwn(input, 'group_id')) row.group_id = input.group_id;
+      rows.splice(position - 1, 0, row);
+    } else throw kitError(`Unsupported navigation verse mutation ${input.operation}.`);
+  }
+  rows.forEach((row, index) => { row.position = String(index + 1); });
+  const plan = await mutationPlan(media, book, `navigation-verse:${input.operation}`, [{ path: view.sequence, contract: 'navigation-sequence', text: navigationRowsText('navigation-sequence', rows) }], hashText);
+  return Object.freeze({ ...plan, validation: validateNavigationModel(model), impact: navigationModelCoverage(model, view.view_id) });
+}
+
+export async function planNavigationGroupMutation(media, input, { hashText } = {}) {
+  const book = mutationBook(media, input.book_id);
+  const experience = book.manifest.experiences.find((entry) => entry.id === input.experience_id);
+  const model = await navigationSnapshot(media, input.book_id, input.experience_id);
+  const view = model?.views.find((entry) => entry.view_id === input.view_id);
+  if (!view || view.type !== 'grouped') throw kitError('Group edits require a grouped navigation view.');
+  const groups = model.groups;
+  const group = groups.find((entry) => entry.view_id === input.view_id && entry.group_id === input.group_id);
+  const rows = model.sequences[view.sequence];
+  let groupChanged = false, sequenceChanged = false;
+  if (input.operation === 'add') {
+    if (group || !input.group_id) throw kitError('Group ID is missing or already exists.');
+    groups.push({ view_id: input.view_id, group_id: input.group_id, parent_id: input.parent_id || '', chapter: input.chapter || '' });
+    groupChanged = true;
+  } else if (!group) throw kitError(`Unknown group ${input.group_id}.`);
+  else if (input.operation === 'remove') {
+    if (groups.some((entry) => entry.view_id === input.view_id && entry.parent_id === group.group_id) || rows.some((entry) => entry.group_id === group.group_id)) throw kitError('The group is not empty.');
+    groups.splice(groups.indexOf(group), 1); groupChanged = true;
+    for (const names of Object.values(model.groupNames)) { const index = names.findIndex((entry) => entry.view_id === input.view_id && entry.group_id === input.group_id); if (index >= 0) names.splice(index, 1); }
+  } else if (input.operation === 'change' || input.operation === 'move') {
+    if (Object.hasOwn(input, 'parent_id')) { group.parent_id = input.parent_id; groupChanged = true; }
+    if (Object.hasOwn(input, 'chapter')) { group.chapter = input.chapter; groupChanged = true; }
+    if (input.operation === 'move') {
+      const own = groups.filter((entry) => entry.view_id === input.view_id);
+      const descendants = new Set([group.group_id]);
+      let size;
+      do { size = descendants.size; for (const entry of own) if (descendants.has(entry.parent_id)) descendants.add(entry.group_id); } while (size !== descendants.size);
+      if (descendants.has(group.parent_id) || (input.before_group_id && descendants.has(input.before_group_id))) throw kitError('A group cannot move into its own subtree.');
+      const target = input.before_group_id && own.find((entry) => entry.group_id === input.before_group_id);
+      if (input.before_group_id && (!target || target.parent_id !== group.parent_id)) throw kitError('The target must be a sibling group.');
+      const targetIds = new Set(target ? [target.group_id] : []);
+      do { size = targetIds.size; for (const entry of own) if (targetIds.has(entry.parent_id)) targetIds.add(entry.group_id); } while (size !== targetIds.size);
+      const moving = rows.filter((row) => descendants.has(row.group_id));
+      const remaining = rows.filter((row) => !descendants.has(row.group_id));
+      let position = target ? remaining.findIndex((row) => targetIds.has(row.group_id)) : remaining.length;
+      if (!target && group.parent_id) {
+        const siblings = new Set([group.parent_id]);
+        do { size = siblings.size; for (const entry of own) if (siblings.has(entry.parent_id) && !descendants.has(entry.group_id)) siblings.add(entry.group_id); } while (size !== siblings.size);
+        const last = remaining.reduce((found, row, index) => siblings.has(row.group_id) ? index : found, -1);
+        if (last >= 0) position = last + 1;
+      }
+      if (target && position < 0) throw kitError('The target group has no verses.');
+      remaining.splice(position, 0, ...moving); rows.splice(0, rows.length, ...remaining);
+      rows.forEach((row, index) => { row.position = String(index + 1); }); sequenceChanged = true;
+    }
+  } else throw kitError(`Unsupported navigation group mutation ${input.operation}.`);
+  for (const [language, name] of Object.entries(input.names || {})) {
+    if (!model.groupNames[language]) throw kitError(`No group names file is declared for ${language}.`);
+    const names = model.groupNames[language]; const existing = names.find((entry) => entry.view_id === input.view_id && entry.group_id === input.group_id);
+    if (existing) existing.name = name; else names.push({ view_id: input.view_id, group_id: input.group_id, name });
+  }
+  const specs = [];
+  if (groupChanged) specs.push({ path: experience.navigation.groups, contract: 'navigation-groups', text: navigationRowsText('navigation-groups', groups) });
+  if (sequenceChanged) specs.push({ path: view.sequence, contract: 'navigation-sequence', text: navigationRowsText('navigation-sequence', rows) });
+  for (const [language, names] of Object.entries(model.groupNames)) if (input.operation === 'remove' || Object.hasOwn(input.names || {}, language)) specs.push({ path: experience.navigation.group_names[language], contract: 'navigation-group-names', text: navigationRowsText('navigation-group-names', names) });
+  const plan = await mutationPlan(media, book, `navigation-group:${input.operation}`, specs, hashText);
+  return Object.freeze({ ...plan, validation: validateNavigationModel(model), impact: navigationModelCoverage(model, view.view_id) });
+}
+
+export async function planNavigationViewMutation(media, input, { hashText } = {}) {
+  const book = mutationBook(media, input.book_id);
+  const experience = book.manifest.experiences.find((entry) => entry.id === input.experience_id);
+  const model = await navigationSnapshot(media, input.book_id, input.experience_id);
+  if (!model) throw kitError('Experience has no navigation declaration.');
+  const view = model.views.find((entry) => entry.view_id === input.view_id);
+  const specs = [];
+  if (input.operation === 'add') {
+    if (view || !input.view_id) throw kitError('View ID is missing or already exists.');
+    const values = { order: String(Math.max(0, ...model.views.map((entry) => Number(entry.order) || 0)) + 1), enabled: 'false', type: 'grouped', ...input.values, view_id: input.view_id };
+    if (values.type !== 'grouped' || media.fileIndex.has(values.sequence)) throw kitError('A new grouped view requires a new sequence path.');
+    safeMediaPath(values.sequence);
+    const rows = (input.rows || []).map((row, index) => ({ ...row, position: String(index + 1) }));
+    model.views.push(values); model.sequences[values.sequence] = rows;
+    const text = navigationRowsText('navigation-sequence', rows);
+    specs.push({ path: values.sequence, contract: 'navigation-sequence', text });
+    if (typeof hashText !== 'function') throw kitError('Mutation planning requires hashText(text).');
+    const manifest = structuredClone(book.manifest);
+    manifest.files.push({ path: values.sequence, hash: await hashText(text) });
+    specs.push({ path: book.manifestPath, contract: 'manifest', text: `${JSON.stringify(manifest, null, 2)}\n`, stage: 'manifest' });
+  } else if (!view) throw kitError(`Unknown view ${input.view_id}.`);
+  else if (input.operation === 'change') {
+    if (input.values?.sequence && input.values.sequence !== view.sequence) throw kitError('A view sequence cannot be replaced by a change operation.');
+    if (input.values?.type && input.values.type !== view.type) throw kitError('A view type cannot be changed.');
+    Object.assign(view, Object.fromEntries(['order', 'enabled'].filter((key) => Object.hasOwn(input.values || {}, key)).map((key) => [key, String(input.values[key])])));
+  } else if (input.operation === 'move') {
+    const position = Number(input.position);
+    if (!Number.isInteger(position) || position < 1 || position > model.views.length) throw kitError('Invalid view position.');
+    model.views.sort((a, b) => Number(a.order) - Number(b.order));
+    model.views.splice(model.views.indexOf(view), 1);
+    model.views.splice(position - 1, 0, view);
+    model.views.forEach((entry, index) => { entry.order = String(index + 1); });
+  } else if (input.operation === 'remove') {
+    if (model.groups.some((group) => group.view_id === input.view_id)) throw kitError('Remove the view groups before removing the view.');
+    model.views.splice(model.views.indexOf(view), 1);
+    for (const names of Object.values(model.viewNames)) { const index = names.findIndex((entry) => entry.view_id === input.view_id); if (index >= 0) names.splice(index, 1); }
+  } else throw kitError(`Unsupported navigation view mutation ${input.operation}.`);
+  if (!model.views.some((entry) => String(entry.enabled) === 'true')) throw kitError('Cannot disable or remove the last enabled view.');
+  for (const [language, name] of Object.entries(input.names || {})) {
+    if (!model.viewNames[language]) throw kitError(`No view names file is declared for ${language}.`);
+    const names = model.viewNames[language]; const existing = names.find((entry) => entry.view_id === input.view_id);
+    if (existing) existing.name = name; else names.push({ view_id: input.view_id, name });
+  }
+  specs.push({ path: experience.navigation.views, contract: 'navigation-views', text: navigationRowsText('navigation-views', model.views) });
+  for (const [language, names] of Object.entries(model.viewNames)) if (input.operation === 'remove' || Object.hasOwn(input.names || {}, language)) specs.push({ path: experience.navigation.view_names[language], contract: 'navigation-view-names', text: navigationRowsText('navigation-view-names', names) });
+  const plan = await mutationPlan(media, book, `navigation-view:${input.operation}`, specs, hashText);
+  return Object.freeze({ ...plan, validation: validateNavigationModel(model), impact: { views: model.views.length } });
 }
 
 function mutationCollection(models, contentType, collectionId) {
@@ -798,6 +1005,7 @@ async function completeBookInventory(manifest, readText) {
   return [...paths].sort();
 }
 function experienceMembership(manifest, paths, workspace) {
+  const original = new Map((manifest.experiences || []).filter((entry) => typeof entry === 'object').map((entry) => [entry.id, entry]));
   const existing = new Map((manifest.experiences || []).map((entry) => [typeof entry === 'string' ? entry : entry.id, typeof entry === 'string' ? [] : [...(entry.files || [])]]));
   for (const path of paths) {
     const id = path.match(/\/experience\/([^/]+)\//)?.[1]; if (id && existing.has(id) && !existing.get(id).includes(path)) existing.get(id).push(path);
@@ -807,7 +1015,7 @@ function experienceMembership(manifest, paths, workspace) {
     const texts = Object.entries(product.productText || {}).filter(([path]) => path.includes(`/experiences/${experience.id}/`)).map(([, text]) => text);
     for (const text of texts) for (const reference of logicalReferences(text)) if (paths.includes(reference) && !existing.get(experience.id).includes(reference)) existing.get(experience.id).push(reference);
   }
-  return [...existing].map(([id, files]) => ({ id, files: files.sort() })).sort((a, b) => a.id.localeCompare(b.id));
+  return [...existing].map(([id, files]) => ({ ...(original.get(id) || {}), id, files: files.sort() })).sort((a, b) => a.id.localeCompare(b.id));
 }
 function csvText(headers, rows) { return `${headers.join('#')}\n${rows.map((row) => headers.map((header) => encode(row[header] ?? '')).join('#')).join('\n')}${rows.length ? '\n' : ''}`; }
 function languageValue(value) { return Array.isArray(value) ? value.join('-') : value === 'none' ? '' : String(value || ''); }
@@ -855,6 +1063,13 @@ export async function publish(media, { readText, hashOf, workspace = null, relea
   for (const book of media.books) {
     if (!book.manifest) { blocking.push(...book.problems); continue; }
     blocking.push(...await validateBookChapters(media, book, readText));
+    for (const experience of book.manifest.experiences || []) if (experience.navigation) {
+      try {
+        const report = await validateNavigationViews({ ...media, readText }, book.id, experience.id);
+        blocking.push(...report.errors.map((message) => ({ path: experience.navigation.views, message })));
+        pending.push(...report.warnings.map((warning) => ({ path: experience.navigation.views, ...warning })));
+      } catch (error) { blocking.push({ path: error.path || experience.navigation.views, message: error.message }); }
+    }
     const manifest = structuredClone(book.manifest); const generated = await runtimeProjection({ ...media, readText }, book); const paths = await completeBookInventory(manifest, readText); const entries = [];
     for (const [path, text] of generated) { const old = await readText(path); if (old !== text) { writes.push({ path, text }); changed.push(path); } }
     for (const path of paths) { let hash; try { hash = String(await hashOf(path, generated.get(path) ?? null)).toLowerCase(); } catch (error) { blocking.push({ path, message: error.message }); continue; } if (!/^[a-f0-9]{64}$/.test(hash)) { blocking.push({ path, message: 'SHA-256 hash must be 64 lowercase hexadecimal characters.' }); continue; } entries.push({ path, hash }); }

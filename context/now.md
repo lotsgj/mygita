@@ -10,11 +10,13 @@
 | W-0032 | Codex | S-23 | MA-27 field descriptions and required flags | engine/js/content-kit*, engine/tests/, docs/design/, context | Kit 4.20261205-125814 released; CI and deployment passed |
 | W-0033 | Codex | S-23 | MA-28 blank item coverage | engine/js/content-kit*, engine/tests/, docs/design/, context | implemented; full local regression passed |
 | W-0035 | Codex | fix | MA-30 source reference caption | engine/js/player/, engine/css/, engine/tests/, products/gita/tests/, context | implemented; local Gita/Sukta browser, unit and contract checks pass; commit and release pending |
+| W-0036 | Codex | S-23 | MA-31 navigation views | engine/js/content-kit*, engine/js/player/, engine/js/media-experience-adapter.js, engine/tests/, products/gita/tests/, docs/design/, context | local implementation and staged navigation checks pass; exact release and CI verification pending; Media publication blocked until compatible app release |
 
 ## Needs user
 - —
 
 ## Handoffs (last 5)
+- 2026-12-24 Codex → user/Claude: MA-31 Kit `4.20261224-114818` declares navigation view contracts and plans in Rachana. Prepare Media/Admin locally; do not publish Media until the matching app deploy is verified, because inventory generation raises the minimum Kit version.
 - 2026-12-05 Codex → user/Claude: MA-28 addition, Kit `4.20261205-145320`, exposes `checkMediaFileSize({ use, mimeType, sizeBytes })` and `describe().mediaFileSizeLimits`. Admin must apply `acharya-portrait` before staging; Media validator must determine uses from semantic references and check actual bytes, including portrait references. Do not classify only by folder. Both integrations and over-limit validator test remain with Claude.
 - 2026-12-05 Codex → user/Claude: MA-28 Kit `4.20261205-144519` adds `blank` and `blank_keys` per coverage variant. Blank expected rows still count as present; `blank: null` means no rule is declared. See S-23 and the Kit design for contract details.
 - 2026-12-05 Codex → user/Claude: MA-27 Kit `4.20261205-125814` exposes `readItems` field labels and required flags. `media-path` alone does not guarantee a binary asset; `planItemMutation` changes references but does not replace asset bytes. See S-23 Open and Rachana for the complete contract and publication caveats.

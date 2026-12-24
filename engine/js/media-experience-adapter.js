@@ -1,5 +1,37 @@
-import { loadCollectionExperienceWithReader } from './player/collection-data.js';
+import { loadCollectionExperienceWithReader, parseCollectionTable } from './player/collection-data.js';
 import { isLogicalMediaPath } from './media-contract.js';
+import { loadNavigationModel, validateNavigationModel } from './player/navigation-views.js';
+
+const NAVIGATION_HEADERS = Object.freeze({
+  'navigation-views': ['view_id', 'order', 'enabled', 'type', 'sequence'],
+  'navigation-view-names': ['view_id', 'name'],
+  'navigation-groups': ['view_id', 'group_id', 'parent_id', 'chapter'],
+  'navigation-group-names': ['view_id', 'group_id', 'name'],
+  'navigation-sequence': ['position', 'group_id', 'sid', 'role'],
+  sequence: ['position', 'cid', 'snum', 'sid'],
+  'source-master': ['cid', 'snum', 'sid', 'shloka_raw', 'shloka', 'word_by_word', 'meaning', 'word_by_word_meaning'],
+  'book-chapters': ['cid', 'order'],
+  'book-chapter-names': ['cid', 'name']
+});
+
+export async function loadExperienceNavigation({ manifest, declaration, dataset, readText }) {
+  if (!declaration) return { model: null, error: null };
+  try {
+    const declared = new Set((manifest.files || []).map((entry) => typeof entry === 'string' ? entry : entry.path));
+    const readRows = async (path, contract) => {
+      if (!isLogicalMediaPath(path) || !declared.has(path)) throw new Error(`Navigation resource is not declared: ${path}.`);
+      return parseCollectionTable(await readText(path), NAVIGATION_HEADERS[contract], path).rows;
+    };
+    const canonical = await readRows(manifest.runtime_view?.verses?.masters?.sa, 'source-master');
+    const chapters = await readRows(manifest.chapters?.structural, 'book-chapters');
+    const chapterNames = {};
+    for (const [language, path] of Object.entries(manifest.chapters?.localized || {})) chapterNames[language] = Object.fromEntries((await readRows(path, 'book-chapter-names')).map((row) => [row.cid, row.name]));
+    const model = await loadNavigationModel({ declaration, readRows, canonical, chapters, chapterNames, experienceSids: dataset.rows.map((row) => row.sid) });
+    const result = validateNavigationModel(model);
+    if (result.errors.length) throw new Error(result.errors.join('; '));
+    return { model, error: null };
+  } catch (error) { return { model: null, error: error.message }; }
+}
 
 export function createMediaResourceReader({ mediaSource, productText }) {
   return async (path) => {
@@ -53,6 +85,7 @@ export async function loadMediaBookExperience(experienceId, {
     (typeof entry === 'string' ? entry : entry?.id) === experienceId
   );
   if (!supportsExperience) throw new Error(`Book ${bookId} does not declare experience ${experienceId}.`);
+  const navigation = manifest.experiences?.find((entry) => entry?.id === experienceId)?.navigation;
   const text = createMediaResourceReader({ mediaSource, productText });
   const resolveMediaUrl = createMediaUrlResolver({ mediaSource, resolveProductMediaUrl });
   const source = Object.freeze({ type: 'media-book', bookId, contentVersion: manifest.content_version });
@@ -67,11 +100,12 @@ export async function loadMediaBookExperience(experienceId, {
     collectionId,
     manifest: runtimeManifest,
     tableCache,
-    onCoreReady: typeof onCoreReady === 'function' ? async (coreDataset) => {
+    onCoreReady: !navigation && typeof onCoreReady === 'function' ? async (coreDataset) => {
       coreDataset.contentSource = source;
       await onCoreReady(coreDataset);
     } : null
   });
+  dataset.navigation = await loadExperienceNavigation({ manifest, declaration: navigation, dataset, readText: (path) => mediaSource.readText(path) });
   const configuredBooks = [...new Set((dataset.experience?.verseCollections?.length
     ? dataset.experience.verseCollections
     : [dataset.experience?.verseCollection]).filter(Boolean))];

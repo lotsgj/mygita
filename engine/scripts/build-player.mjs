@@ -30,6 +30,7 @@ const sources = [
   'js/media-folder-store.js',
   'js/player/collection-contracts.js',
   'js/player/collection-data.js',
+  'js/player/navigation-views.js',
   'js/media-experience-adapter.js',
   'js/player/collection-source.js',
   'js/player/audio-player.js',

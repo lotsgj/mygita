@@ -489,6 +489,13 @@
   .chapter-list-icon { display: block; width: 28px; height: 28px; margin: 0 auto 5px; object-fit: contain; }
   .chapter-number { display: block; color: var(--saffron); font-family: var(--font-sans, sans-serif); font-size: 18px; }
   .chapter-name { display: block; color: var(--muted); font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }
+  #navigation-view-label { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; color: var(--muted); }
+  #navigation-view-select { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: white; color: inherit; font: inherit; }
+  .navigation-group { margin-block: 6px; }
+  .navigation-group-heading { padding: 12px 4px 4px; color: var(--muted); font-weight: 600; }
+  .navigation-group-button { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: white; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .navigation-group-icon { width: 24px; height: 24px; object-fit: contain; vertical-align: middle; margin-inline-end: 10px; }
+  .navigation-group-button:hover, .navigation-group-button:focus-visible { border-color: var(--saffron); background: var(--saffron-soft); }
   .language-dialog { width: min(360px, 100%); }
   .language-options { display: grid; gap: 8px; }
   .language-option {
