@@ -17,7 +17,7 @@ Updated 2026-11-09 · Codex · Sampada: docs/design/sampada.md §23 · ADR: 007
 - [x] Acharya portrait contributor contract — W-0027
 
 ## Open
-- MA-31 · accepted · Gita Sara navigation views: chapter-wise and Tattvamasi-wise, over the same book content and existing experience sequence. Local Kit, player and staged-fixture checks pass; app deployment and Claude's Media/Admin implementation remain — W-0036.
+- MA-31 · accepted · Gita Sara navigation views: chapter-wise and Tattvamasi-wise, over the same book content and existing experience sequence. Kit and app deployed in `bee7178`; Claude's Media/Admin implementation remains — W-0036.
 - MA-30 · accepted · App-only source reference captions use the specified first-line split rule across players and Journey; local Gita/Sukta browser, unit and contract checks pass. Commit and release pending — W-0035.
 - MA-28 addition · accepted · Kit `4.20261205-145320` exposes `describe().mediaFileSizeLimits` and `checkMediaFileSize({ use, mimeType, sizeBytes })`; Media validator and Media Admin integration remain Claude's handoff. Limits are 150 KiB portraits, 5 MiB images, 10 MiB audio and 1 MiB deck JSON — W-0034.
 - MA-28 · done · Kit `4.20261205-144519` declares content fields per file contract, exposes them as variant `content_fields`, and reports `blank`/`blank_keys` separately from missing rows. Present counts include blank rows; unknown rules report `blank: null`. Empty coverage does not block publication — W-0033.
