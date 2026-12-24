@@ -1,5 +1,6 @@
 export const KN_MESSAGES = {
   'navigation.view': 'ವೀಕ್ಷಣೆ',
+  'navigation.contents': 'ಪರಿವಿಡಿ',
   'profile.create': 'ನಿಮ್ಮ ಪ್ರೊಫೈಲ್ ರಚಿಸಿ', 'profile.edit': 'ಪ್ರೊಫೈಲ್ ಸಂಪಾದಿಸಿ',
   'profile.intro.create': 'ಈ ಸಾಧನದಲ್ಲಿ ಪ್ರತಿಯೊಬ್ಬರ ಭಾಷೆ ಮತ್ತು ಅನುಭವವನ್ನು ಪ್ರೊಫೈಲ್ ಪ್ರತ್ಯೇಕವಾಗಿ ಇಡುತ್ತದೆ.',
   'profile.intro.edit': 'ಈ ಪ್ರೊಫೈಲ್‌ನ ಸ್ಥಳೀಯ ಆದ್ಯತೆಗಳನ್ನು ನವೀಕರಿಸಿ.',

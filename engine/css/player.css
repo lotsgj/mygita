@@ -479,7 +479,7 @@
     text-align: center;
   }
   .shortcut-description { color: var(--muted); font-size: 12px; }
-  .chapter-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .chapter-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; min-width: 0; }
   .chapter-button {
     border: 1px solid var(--line); border-radius: 12px; background: white;
     padding: 12px 7px; cursor: pointer; text-align: center;
@@ -495,7 +495,7 @@
   .navigation-group-heading { padding: 12px 4px 4px; color: var(--muted); font-weight: 600; }
   .navigation-group-button { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: white; color: inherit; font: inherit; text-align: left; cursor: pointer; }
   .navigation-group-icon { width: 24px; height: 24px; object-fit: contain; vertical-align: middle; margin-inline-end: 10px; }
-  .navigation-group-button:hover, .navigation-group-button:focus-visible { border-color: var(--saffron); background: var(--saffron-soft); }
+  .navigation-group-button:hover, .navigation-group-button:focus-visible, .navigation-group-button.active { border-color: rgba(183,93,42,.55); background: var(--saffron-soft); }
   .language-dialog { width: min(360px, 100%); }
   .language-options { display: grid; gap: 8px; }
   .language-option {
@@ -547,7 +547,7 @@
     .audio-seek { min-width: 40px; }
     .audio-time { min-width: 68px; font-size: 9px; }
     .footer-action { width: 38px; height: 38px; }
-    .chapter-list { grid-template-columns: repeat(2, 1fr); }
+    .chapter-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .topbar-profile-pill { max-width: 38px; padding-right: 4px; }
     .topbar-profile-pill > span:last-child { display: none; }
     .profile-field-grid { grid-template-columns: 1fr; gap: 0; }
@@ -570,7 +570,7 @@
   html.mobile-layout .audio-seek { min-width: 40px; }
   html.mobile-layout .audio-time { min-width: 68px; font-size: 9px; }
   html.mobile-layout .footer-action { width: 38px; height: 38px; }
-  html.mobile-layout .chapter-list { grid-template-columns: repeat(2, 1fr); }
+  html.mobile-layout .chapter-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   html.mobile-layout.immersive #app { padding: 0; }
   html.mobile-layout.immersive .controlbar { left: 0; right: 0; bottom: 0; }
 

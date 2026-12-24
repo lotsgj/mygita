@@ -157,6 +157,7 @@ function setInterfaceLanguage(language) {
   i18n.setLanguage(language);
   aboutDialog.refresh();
   if (state.dataset && state.renderer) {
+    buildChapterList();
     render({ trackLocation: false });
     syncFullscreenUi();
   }
@@ -1075,7 +1076,7 @@ async function startRequestedExperience() {
       }
     });
     if (request !== experienceLoadRequest || play !== loadingExperience) return;
-    if (coreStarted) hydratePlayer(dataset);
+    if (coreStarted) await hydratePlayer(dataset, request);
     else await startPlayer(dataset, experience);
   } catch (error) {
     if (error?.code === 'KIT_UPDATE_REQUIRED') { pwa.requireUpdate(error.minimumKitVersion); showOnly('required-update'); return; }
@@ -1087,7 +1088,11 @@ async function startRequestedExperience() {
   }
 }
 
-function hydratePlayer(dataset) {
+async function hydratePlayer(dataset, request) {
+  const preferred = dataset.navigation?.model
+    ? await profileStore.getNavigationView(state.activeProfile.pid, state.activeProductId, dataset.contentSource?.bookId || dataset.collectionId || '', play).catch(() => null)
+    : null;
+  if (request !== experienceLoadRequest) return;
   const sid = currentRow()?.sid;
   state.dataset = dataset;
   state.collectionId = dataset.collectionId || null;
@@ -1097,6 +1102,12 @@ function hydratePlayer(dataset) {
   document.documentElement.dataset.contentHydrating = 'false';
   const index = sid ? findSid(sid) : -1;
   state.index = index >= 0 ? index : 0;
+  state.navigationModel = dataset.navigation?.model || null;
+  if (state.navigationModel) {
+    const selection = selectNavigationState(state.navigationModel, { viewId: preferred, sid: currentRow()?.sid || '', mode: 'link' });
+    if (selection) state.navigationViewId = selection.viewId;
+    else { state.navigationModel = null; state.navigationViewId = null; console.warn('No enabled navigation view contains the displayed verse; using chapter order.'); }
+  } else if (dataset.navigation?.error) console.warn('Navigation views unavailable; using chapter order:', dataset.navigation.error);
   buildChapterList();
   buildCollectionList();
   render({ trackLocation: false, trackEngagement: false });
@@ -1398,7 +1409,9 @@ function openOverlay(id) {
     requestAnimationFrame(() => {
       const current = document.querySelector('.chapter-button.active');
       const grouped = !document.getElementById('navigation-groups').hidden;
-      (grouped ? document.querySelector('.navigation-group-button') : (current || document.querySelector('.chapter-button'))) ?.focus();
+      const target = grouped ? (document.querySelector('.navigation-group-button[aria-current="location"]') || document.querySelector('.navigation-group-button')) : (current || document.querySelector('.chapter-button'));
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: 'nearest' });
     });
   } else if (id === 'language-overlay') {
     document.querySelectorAll('.language-option').forEach((button) => {
@@ -1530,6 +1543,8 @@ function buildChapterList() {
   }));
   select.value = state.navigationViewId || '';
   const grouped = model && model.views.find((view) => view.view_id === state.navigationViewId)?.type === 'grouped';
+  const title = document.getElementById('chapters-title');
+  title.textContent = grouped ? translate('navigation.contents', 'Contents') : i18n.t('dialog.chapters');
   const groupList = document.getElementById('navigation-groups');
   const list = document.getElementById('chapter-list');
   groupList.hidden = !grouped;
@@ -1544,6 +1559,7 @@ function buildChapterList() {
       const button = document.createElement(group.children.length ? 'div' : 'button');
       if (!group.children.length) button.type = 'button';
       button.className = group.children.length ? 'navigation-group-heading' : 'navigation-group-button';
+      if (!group.children.length) button.dataset.groupId = group.group_id;
       if (group.chapter) {
         const iconPath = chapterIconFor(group.chapter);
         if (iconPath) {
@@ -1670,6 +1686,13 @@ function updateChapterSelection() {
     button.classList.toggle('active', button.dataset.cid === currentRow().cid);
     const name = button.querySelector('.chapter-name');
     name.textContent = name.dataset[state.language] || name.dataset.en;
+  });
+  const view = state.navigationModel?.views.find((entry) => entry.view_id === state.navigationViewId);
+  const groupId = view?.type === 'grouped' ? state.navigationModel.sequences[view.sequence]?.find((row) => row.sid === currentRow()?.sid)?.group_id : null;
+  document.querySelectorAll('.navigation-group-button').forEach((button) => {
+    const active = button.dataset.groupId === groupId;
+    button.classList.toggle('active', active);
+    if (active) button.setAttribute('aria-current', 'location'); else button.removeAttribute('aria-current');
   });
 }
 

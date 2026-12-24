@@ -1175,21 +1175,21 @@ async function loadCollectionExperienceWithReader(experienceId, { text, resolveM
   if (chapterTable) {
     joinChapterRegistry(masterTables, chapterTable, chapterNames);
   }
-  const supportsTextFirst = !deckCompositionUrl && !illustrationCompositionUrl && !contemplationCompositionUrl && !mediaCompositionUrl;
+  const supportsTextFirst = experience.id === 'gita-sara' || (!deckCompositionUrl && !illustrationCompositionUrl && !contemplationCompositionUrl && !mediaCompositionUrl);
   if (supportsTextFirst && typeof onCoreReady === 'function') {
-    const aligned = (headers) => ({
+    const aligned = (headers, rows = sa.rows) => ({
       headers,
-      rows: sa.rows.map((row) => Object.fromEntries(headers.map((header) => [header, ['cid', 'snum', 'sid'].includes(header) ? row[header] : ''])))
+      rows: rows.map((row) => Object.fromEntries(headers.map((header) => [header, ['cid', 'snum', 'sid'].includes(header) ? row[header] : ''])))
     });
     const coreDataset = normalizeCollectionData({
       sa,
       languageTables,
       sequence,
-      audioComposition: aligned(audioCompositionHeaders(experience)),
+      audioComposition: aligned(audioCompositionHeaders(experience), selectedSourceRows(sa, sequence)),
       imageComposition: aligned(['cid', 'snum', 'sid', 'chapter_icon_collection', 'chapter_icon_order']),
       audioCatalogs: new Map(),
       imageCatalogs: new Map(),
-      experience,
+      experience: { ...experience, fallbacks: {} },
       resolveMediaUrl,
       resourceUrls: { sequence: sequenceUrl, audio: audioCompositionUrl, images: imageCompositionUrl }
     });
@@ -1495,7 +1495,7 @@ function stepNavigationSid(model, viewId, sid, offset) {
 const KIT_API = 4;
 const KIT_VERSION = CONTENT_KIT_V4_VERSION;
 // The browser bundle replaces this marker with a reproducible hash of its canonical sources.
-const KIT_BUILD = 'fa19386cd3cf';
+const KIT_BUILD = '2b1a315ad02c';
 const VERSE_LOCKED = Object.freeze(['cid', 'snum', 'sid']);
 const FIELD_LABELS = Object.freeze({ cid: 'Chapter ID', snum: 'Verse number', sid: 'Verse ID', shloka_raw: 'Original shloka', shloka: 'Shloka', word_by_word: 'Word by word', transliteration: 'Transliteration', meaning: 'Meaning', word_by_word_meaning: 'Word-by-word meaning', chapter_name: 'Chapter name', alt_text: 'Alternative text', short_name: 'Short name', image_url: 'Image', audio_url: 'Audio', deck_url: 'Deck', content_url: 'Content file', collection_id: 'Collection ID', variant_id: 'Variant ID', contributor_id: 'Contributor ID', portrait_url: 'Portrait', json: 'JSON', path: 'Path', media_type: 'Media type' });
 function fieldLabel(name) { return FIELD_LABELS[name] || String(name).replace(/_/g, ' ').replace(/^./, (value) => value.toUpperCase()); }

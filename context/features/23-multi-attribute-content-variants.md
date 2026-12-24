@@ -18,6 +18,7 @@ Updated 2026-11-09 · Codex · Sampada: docs/design/sampada.md §23 · ADR: 007
 
 ## Open
 - MA-31 · accepted · Gita Sara navigation views: chapter-wise and Tattvamasi-wise, over the same book content and existing experience sequence. Kit and app deployed in `bee7178`; Claude's Media/Admin implementation remains — W-0036.
+- MA-31 follow-up · accepted · Restore early text while loading navigation; mark and focus the current topic, use a neutral grouped-list title and keep the chapter grid within its dialog. The optional publisher enhancement for previously undeclared files remains open — W-0037.
 - MA-30 · accepted · App-only source reference captions use the specified first-line split rule across players and Journey; local Gita/Sukta browser, unit and contract checks pass. Commit and release pending — W-0035.
 - MA-28 addition · accepted · Kit `4.20261205-145320` exposes `describe().mediaFileSizeLimits` and `checkMediaFileSize({ use, mimeType, sizeBytes })`; Media validator and Media Admin integration remain Claude's handoff. Limits are 150 KiB portraits, 5 MiB images, 10 MiB audio and 1 MiB deck JSON — W-0034.
 - MA-28 · done · Kit `4.20261205-144519` declares content fields per file contract, exposes them as variant `content_fields`, and reports `blank`/`blank_keys` separately from missing rows. Present counts include blank rows; unknown rules report `blank: null`. Empty coverage does not block publication — W-0033.
@@ -51,6 +52,11 @@ Updated 2026-11-09 · Codex · Sampada: docs/design/sampada.md §23 · ADR: 007
 3. Add app navigation over already validated canonical rows, per-profile/experience view preference, group hierarchy, deep links, resume, fallback and real-chapter analytics. Accept when chapter, Tattvamasi, subsets, invalid files and offline/reload behavior pass, including existing renderer and journey regressions.
 4. Test old app/new Media, new app/old Media, new app/new Media and offline old cached Media; complete full regressions and release the app before Media publication. Accept when each result is documented and the exact deployment succeeds.
 5. Hand contracts and plans to Claude for Media publication and Media Admin editing; accept when Media validation, 160-row content and Admin plan tests pass. Media files, inventory and publication remain Claude-owned.
+
+### W-0037 plan — MA-31 follow-up
+1. Restore early Gita Sara text and load navigation alongside hydration without changing the visible SID; accept when delayed-view, saved view and invalid fallback checks pass and three 150 ms latency runs average within 10% of no navigation.
+2. Highlight, focus and scroll to the current topic, localize the grouped-list title and eliminate chapter-grid overflow; accept when desktop and mobile browser checks pass.
+3. Run regressions and deploy without changing the Kit version; accept when CI and the deployed version are verified. Media remains Claude-owned.
 
 ### MA-31 accepted contract — navigation views
 - A product contains books; Bhagavad Gita is a book, Gita Sara is its experience, and chapter-wise/Tattvamasi-wise are views over the experience's existing SIDs. Canonical masters and composition files remain in their existing order; the active view is an ordered index over loaded rows. Renderer content, media and real-chapter journey metrics stay shared.

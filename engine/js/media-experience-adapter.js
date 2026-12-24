@@ -22,10 +22,12 @@ export async function loadExperienceNavigation({ manifest, declaration, dataset,
       if (!isLogicalMediaPath(path) || !declared.has(path)) throw new Error(`Navigation resource is not declared: ${path}.`);
       return parseCollectionTable(await readText(path), NAVIGATION_HEADERS[contract], path).rows;
     };
-    const canonical = await readRows(manifest.runtime_view?.verses?.masters?.sa, 'source-master');
-    const chapters = await readRows(manifest.chapters?.structural, 'book-chapters');
-    const chapterNames = {};
-    for (const [language, path] of Object.entries(manifest.chapters?.localized || {})) chapterNames[language] = Object.fromEntries((await readRows(path, 'book-chapter-names')).map((row) => [row.cid, row.name]));
+    const [canonical, chapters, localized] = await Promise.all([
+      readRows(manifest.runtime_view?.verses?.masters?.sa, 'source-master'),
+      readRows(manifest.chapters?.structural, 'book-chapters'),
+      Promise.all(Object.entries(manifest.chapters?.localized || {}).map(async ([language, path]) => [language, Object.fromEntries((await readRows(path, 'book-chapter-names')).map((row) => [row.cid, row.name]))]))
+    ]);
+    const chapterNames = Object.fromEntries(localized);
     const model = await loadNavigationModel({ declaration, readRows, canonical, chapters, chapterNames, experienceSids: dataset.rows.map((row) => row.sid) });
     const result = validateNavigationModel(model);
     if (result.errors.length) throw new Error(result.errors.join('; '));
@@ -94,18 +96,20 @@ export async function loadMediaBookExperience(experienceId, {
     verses: manifest.runtime_view?.verses,
     registries: manifest.runtime_view?.registries
   });
+  let navigationPromise = null;
   const dataset = await loadCollectionExperienceWithReader(experienceId, {
     text,
     resolveMediaUrl,
     collectionId,
     manifest: runtimeManifest,
     tableCache,
-    onCoreReady: !navigation && typeof onCoreReady === 'function' ? async (coreDataset) => {
+    onCoreReady: typeof onCoreReady === 'function' ? async (coreDataset) => {
       coreDataset.contentSource = source;
+      if (navigation) navigationPromise = loadExperienceNavigation({ manifest, declaration: navigation, dataset: coreDataset, readText: (path) => mediaSource.readText(path) });
       await onCoreReady(coreDataset);
     } : null
   });
-  dataset.navigation = await loadExperienceNavigation({ manifest, declaration: navigation, dataset, readText: (path) => mediaSource.readText(path) });
+  dataset.navigation = await (navigationPromise || loadExperienceNavigation({ manifest, declaration: navigation, dataset, readText: (path) => mediaSource.readText(path) }));
   const configuredBooks = [...new Set((dataset.experience?.verseCollections?.length
     ? dataset.experience.verseCollections
     : [dataset.experience?.verseCollection]).filter(Boolean))];

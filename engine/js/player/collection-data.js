@@ -854,21 +854,21 @@ export async function loadCollectionExperienceWithReader(experienceId, { text, r
   if (chapterTable) {
     joinChapterRegistry(masterTables, chapterTable, chapterNames);
   }
-  const supportsTextFirst = !deckCompositionUrl && !illustrationCompositionUrl && !contemplationCompositionUrl && !mediaCompositionUrl;
+  const supportsTextFirst = experience.id === 'gita-sara' || (!deckCompositionUrl && !illustrationCompositionUrl && !contemplationCompositionUrl && !mediaCompositionUrl);
   if (supportsTextFirst && typeof onCoreReady === 'function') {
-    const aligned = (headers) => ({
+    const aligned = (headers, rows = sa.rows) => ({
       headers,
-      rows: sa.rows.map((row) => Object.fromEntries(headers.map((header) => [header, ['cid', 'snum', 'sid'].includes(header) ? row[header] : ''])))
+      rows: rows.map((row) => Object.fromEntries(headers.map((header) => [header, ['cid', 'snum', 'sid'].includes(header) ? row[header] : ''])))
     });
     const coreDataset = normalizeCollectionData({
       sa,
       languageTables,
       sequence,
-      audioComposition: aligned(audioCompositionHeaders(experience)),
+      audioComposition: aligned(audioCompositionHeaders(experience), selectedSourceRows(sa, sequence)),
       imageComposition: aligned(['cid', 'snum', 'sid', 'chapter_icon_collection', 'chapter_icon_order']),
       audioCatalogs: new Map(),
       imageCatalogs: new Map(),
-      experience,
+      experience: { ...experience, fallbacks: {} },
       resolveMediaUrl,
       resourceUrls: { sequence: sequenceUrl, audio: audioCompositionUrl, images: imageCompositionUrl }
     });
