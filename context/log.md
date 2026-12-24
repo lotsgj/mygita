@@ -190,5 +190,5 @@ Tests: 116 unit, 30 contract, 6 engine and 8 product tests pass; Gita, Sukta, pl
 
 ## W-0037 · 2026-12-24 · Codex · S-23 · Navigation loading follow-up
 Changed: Gita Sara displays text before navigation and media hydration; late navigation keeps the current SID. Group lists mark, focus and scroll to the current topic; grouped titles are localized and chapter columns fit the dialog. Kit version unchanged.
-Tests: delayed-navigation, SID preservation, saved view, fallback, desktop/mobile and 1280px grid checks pass. With 150 ms media latency, three 2.40 runs averaged 1438 ms without navigation and 1460 ms with navigation (1.015x). Unit, contract, engine, product and browser regressions pass locally; deployment pending.
+Tests: delayed-navigation, SID preservation, saved view, fallback, desktop/mobile and 1280px grid checks pass. With 150 ms media latency, three 2.40 runs averaged 1438 ms without navigation and 1460 ms with navigation (1.015x). Unit, contract, engine, product and browser regressions pass locally. Commit `7482798` deployed as `1.45-1`; Actions `51534453874` passed.
 

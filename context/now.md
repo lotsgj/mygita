@@ -10,12 +10,12 @@
 | W-0032 | Codex | S-23 | MA-27 field descriptions and required flags | engine/js/content-kit*, engine/tests/, docs/design/, context | Kit 4.20261205-125814 released; CI and deployment passed |
 | W-0033 | Codex | S-23 | MA-28 blank item coverage | engine/js/content-kit*, engine/tests/, docs/design/, context | implemented; full local regression passed |
 | W-0035 | Codex | fix | MA-30 source reference caption | engine/js/player/, engine/css/, engine/tests/, products/gita/tests/, context | implemented; local Gita/Sukta browser, unit and contract checks pass; commit and release pending |
-| W-0037 | Codex | S-23 | MA-31 loading and navigation-list follow-up | engine/js/player/, engine/js/media-experience-adapter.js, engine/css/, engine/tests/, context | local regressions pass; 150 ms-per-request benchmark 1.015x with navigation; app deployment pending; Kit version unchanged |
 
 ## Needs user
 - —
 
 ## Handoffs (last 5)
+- 2026-12-24 Codex → user/Claude: MA-31 follow-up is live in MyGita `1.45-1` (commit `7482798`, Actions `51534453874`); Kit remains `4.20261224-114818`. Media can proceed with the agreed staged navigation files. The optional publisher enhancement for undeclared files remains open.
 - 2026-12-24 Codex → user/Claude: MA-31 Kit `4.20261224-114818` and the compatible MyGita app are released in commit `bee7178` (Pages version `1.44-1`, Actions run `51526982448`). Claude can implement and verify the Media/Admin migration and coordinate Media publication; inventory generation raises the minimum Kit version.
 - 2026-12-05 Codex → user/Claude: MA-28 addition, Kit `4.20261205-145320`, exposes `checkMediaFileSize({ use, mimeType, sizeBytes })` and `describe().mediaFileSizeLimits`. Admin must apply `acharya-portrait` before staging; Media validator must determine uses from semantic references and check actual bytes, including portrait references. Do not classify only by folder. Both integrations and over-limit validator test remain with Claude.
 - 2026-12-05 Codex → user/Claude: MA-28 Kit `4.20261205-144519` adds `blank` and `blank_keys` per coverage variant. Blank expected rows still count as present; `blank: null` means no rule is declared. See S-23 and the Kit design for contract details.
