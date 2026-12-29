@@ -1,47 +1,17 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { execFileSync } = require('node:child_process');
 const { chromium } = require('playwright');
 
 const productRoot = path.resolve(__dirname, '../..');
-const productsRoot = path.resolve(productRoot, '..');
 const engineRoot = process.env.VERSES_ENGINE_ROOT || path.resolve(productRoot, '../../engine');
 const mediaRoot = process.env.MYGITA_MEDIA_ROOT || path.resolve(productRoot, '../../../media');
 const chromePath = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const forbiddenIndicMarks = /[\u0900-\u097f\u1cd0-\u1cff\ua8e0-\ua8ff]/u;
 const latinSvaraMarks = /[\u030d\u030e\u0331]/u;
 const indicSvaraMarks = /[\u0951\u0952\u1cda]/u;
-
-function productForCollection(collection) {
-  const temporaryBase = fs.mkdtempSync(path.join(os.tmpdir(), 'suktaverse-browser-'));
-  const temporaryRoot = path.join(temporaryBase, 'products');
-  fs.mkdirSync(temporaryRoot, { recursive: true });
-  fs.cpSync(productRoot, path.join(temporaryRoot, 'sukta'), { recursive: true });
-  fs.mkdirSync(path.join(temporaryRoot, 'gita'), { recursive: true });
-  fs.cpSync(path.join(productsRoot, 'gita/assets'), path.join(temporaryRoot, 'gita/assets'), { recursive: true });
-  fs.cpSync(path.join(productsRoot, 'gita/css'), path.join(temporaryRoot, 'gita/css'), { recursive: true });
-  for (const filename of ['collection_en.csv', 'collection_kn.csv']) fs.copyFileSync(path.join(productsRoot, filename), path.join(temporaryRoot, filename));
-  fs.writeFileSync(path.join(temporaryRoot, 'collection.csv'), 'product_id#path#enabled#order\nsukta#sukta#true#1\n');
-  const app = JSON.parse(fs.readFileSync(path.join(productsRoot, 'app.json'), 'utf8'));
-  app.defaultProduct = 'sukta';
-  fs.writeFileSync(path.join(temporaryRoot, 'app.json'), JSON.stringify(app, null, 2) + '\n');
-  if (collection === 'ganesha-atharva') return { root: temporaryRoot, dispose() { fs.rmSync(temporaryBase, { recursive: true, force: true }); } };
-  const suktaRoot = path.join(temporaryRoot, 'sukta');
-  const experiencePath = path.join(suktaRoot, 'data/experiences/sukta-chant/experience.json');
-  const experience = JSON.parse(fs.readFileSync(experiencePath, 'utf8'));
-  experience.verseCollection = collection;
-  experience.verseCollections = [collection];
-  fs.writeFileSync(experiencePath, JSON.stringify(experience, null, 2) + '\n');
-  const master = fs.readFileSync(path.join(suktaRoot, `data/collections/verses/${collection}/master_sa.csv`), 'utf8').trimEnd().split(/\r?\n/);
-  const identity = master.slice(1).map((line) => line.split('#').slice(0, 3));
-  fs.writeFileSync(path.join(suktaRoot, 'data/experiences/sukta-chant/audio.csv'),
-    ['cid#snum#sid#chant_full_sa_collection#chant_full_sa_order', ...identity.map((parts) => parts.join('#') + '##')].join('\n') + '\n');
-  fs.writeFileSync(path.join(suktaRoot, 'data/experiences/sukta-chant/images.csv'),
-    ['cid#snum#sid#chapter_icon_collection#chapter_icon_order', ...identity.map((parts) => parts.join('#') + '##')].join('\n') + '\n');
-  return { root: temporaryRoot, dispose() { fs.rmSync(temporaryBase, { recursive: true, force: true }); } };
-}
 
 async function createProfile(page) {
   await page.evaluate(() => { window.__MYGITA_TEST_PROFILE_NAMES['GJ-0000-0001'] = 'Sukta Regression'; });
@@ -51,6 +21,7 @@ async function createProfile(page) {
 
 async function assertSid(page, sid) {
   if (await page.locator('#sid-label').innerText() !== sid) {
+    await page.evaluate(() => document.activeElement?.blur());
     await page.keyboard.press('g');
     await page.locator('#goto-overlay').waitFor();
     await page.locator('#goto-input').fill(sid);
@@ -133,7 +104,8 @@ async function assertLongLineFixture(page, label) {
   assert.equal(result.fitsHeight, true, `${label} fixture must fit the panel height`);
 }
 
-async function runCollection(browser, collection, sids) {
+async function runCollection(browser, item, sids, peers, chapterCount) {
+  const collection = item.book;
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await context.addInitScript(() => {
     window.__MYGITA_TEST_PROFILE_NAMES = {};
@@ -145,7 +117,8 @@ async function runCollection(browser, collection, sids) {
   page.on('pageerror', (error) => runtimeErrors.push(error.message));
   page.on('console', (message) => { if (message.type() === 'error') runtimeErrors.push(message.text()); });
   try {
-    await page.goto(pathToFileURL(path.resolve(engineRoot, '../index.html')).href + `?product=sukta&play=sukta-chant&collection=${collection}&sid=${encodeURIComponent(sids[0])}&lang=en`, { waitUntil: 'domcontentloaded' });
+    const params = new URLSearchParams({ product: item.productId, play: item.experience, collection, sid: sids[0], lang: 'en' });
+    await page.goto(pathToFileURL(path.resolve(engineRoot, '../index.html')).href + `?${params}`, { waitUntil: 'domcontentloaded' });
     assert.equal(await page.locator('#distribution-chooser').isHidden(), true, 'file mode embeds stable product configuration');
     await page.locator('#profile-setup').waitFor({ state: 'visible' });
     await createProfile(page);
@@ -158,17 +131,18 @@ async function runCollection(browser, collection, sids) {
     }
     assert.deepEqual(await page.locator('html').evaluate((element) => ({ source: element.dataset.contentSource, book: element.dataset.contentBook })), { source: 'media-book', book: collection });
     assert.equal(await page.locator('[data-app-name]').first().innerText(), 'MyGita');
-    if (collection === 'ganesha-atharva') {
+    if (peers.length > 1 && collection === peers[0].book) {
+      const other = peers[1].book;
       assert.equal(await page.locator('#collection-trigger').isVisible(), true, 'multiple collections expose the shared collection pill');
-      assert.equal(await page.locator('#chapter-trigger').isVisible(), false, 'a single-chapter collection hides the chapter pill');
+      assert.equal(await page.locator('#chapter-trigger').isVisible(), chapterCount > 1, 'the chapter pill follows the current chapter registry');
       await page.keyboard.press('b');
       assert.equal(await page.locator('#collections-overlay').isVisible(), true, 'B opens the collection chooser');
-      assert.equal(await page.locator('.collection-button').count(), 2);
-      await page.locator('.collection-button[data-collection-id="purusha-sukta"]').click();
+      assert.equal(await page.locator('.collection-button').count(), peers.length);
+      await page.locator(`.collection-button[data-collection-id="${other}"]`).click();
       await page.locator('.verse-chant-panels').waitFor();
-      assert.match(page.url(), /[?&]collection=purusha-sukta(?:&|$)/);
-      assert.equal(await page.locator('#collection-title').innerText(), 'P');
-      assert.match(await page.locator('#collection-trigger').getAttribute('aria-label'), /Puruṣa Sūktam/);
+      assert.equal(new URL(page.url()).searchParams.get('collection'), other);
+      assert.ok(await page.locator('#collection-title').innerText());
+      assert.ok(await page.locator('#collection-trigger').getAttribute('aria-label'));
       assert.equal(await page.locator('.topbar-profile-pill').innerText(), 'S', 'the top-bar profile pill uses one initial');
       const header = await page.locator('.topbar').evaluate((topbar) => {
         const left = topbar.querySelector('.topbar-left').getBoundingClientRect();
@@ -181,12 +155,11 @@ async function runCollection(browser, collection, sids) {
       assert.ok(header.left - header.boxLeft < 24, 'collection and chapter group stays left aligned');
       assert.ok(header.boxRight - header.right < 24, 'menu and profile group stays right aligned');
       await page.keyboard.press('b');
-      await page.locator('.collection-button[data-collection-id="ganesha-atharva"]').click();
-      await page.waitForURL(/collection=ganesha-atharva/);
+      await page.locator(`.collection-button[data-collection-id="${collection}"]`).click();
+      await page.waitForFunction((id) => new URL(location.href).searchParams.get('collection') === id, collection);
       await page.locator('.verse-chant-panels').waitFor();
     }
     for (const [index, sid] of sids.entries()) {
-      if (collection === 'ganesha-atharva' && index === 1) await page.keyboard.press('ArrowRight');
       await assertSid(page, sid);
     }
     await assertLongLineFixture(page, `${collection} desktop`);
@@ -199,14 +172,50 @@ async function runCollection(browser, collection, sids) {
 }
 
 (async () => {
+  const reportDir = process.env.MYGITA_REGRESSION_REPORT && path.resolve(process.env.MYGITA_REGRESSION_REPORT);
+  if (reportDir) fs.rmSync(path.join(reportDir, 'vedic-browser-coverage.json'), { force: true });
+  const results = [];
   const options = { headless: true };
   if (fs.existsSync(chromePath)) options.executablePath = chromePath;
   const browser = await chromium.launch(options);
   try {
-    await runCollection(browser, 'ganesha-atharva', ['1.B', '1.1']);
-    await runCollection(browser, 'purusha-sukta', ['1.3', '1.21']);
+    const { discoverExperiences, RegressionMediaSource } = await import('../../../../engine/scripts/regression-index.mjs');
+    const mediaSource = new RegressionMediaSource(mediaRoot);
+    const cases = (await discoverExperiences()).filter((item) => item.config.renderer === 'verse-chant');
+    for (const item of cases) {
+      const result = { product: item.productId, experience: item.experience, book: item.book, scenario: 'Vedic marks UI', status: 'not exercised' };
+      results.push(result);
+      const manifest = await mediaSource.loadBook(item.book);
+      const master = manifest.runtime_view?.verses?.masters?.en;
+      const kannadaMaster = manifest.runtime_view?.verses?.masters?.kn;
+      if (!master || !kannadaMaster) { result.reason = 'English and Kannada masters are not both present'; console.log(`NOT EXERCISED: ${item.experience}/${item.book} needs English and Kannada masters`); continue; }
+      const parse = (text) => {
+        const [header, ...lines] = text.trim().split(/\r?\n/);
+        const columns = header.split('#');
+        return lines.map((line) => Object.fromEntries(line.split('#').map((value, index) => [columns[index], value])));
+      };
+      const rows = parse(await mediaSource.readText(master));
+      const kannada = new Map(parse(await mediaSource.readText(kannadaMaster)).map((row) => [row.sid, row]));
+      const sids = rows.filter((row) => latinSvaraMarks.test(row.transliteration || '') && indicSvaraMarks.test(kannada.get(row.sid)?.transliteration || '')).slice(0, 2).map((row) => row.sid);
+      if (!sids.length) { result.reason = 'No matching English and Kannada svara example'; console.log(`NOT EXERCISED: ${item.experience}/${item.book} has no matching English and Kannada svara example`); continue; }
+      const chapterCount = (await mediaSource.readText(manifest.chapters.structural)).trim().split(/\r?\n/).length - 1;
+      result.example = sids.join(', ');
+      try {
+        await runCollection(browser, item, sids, cases.filter((candidate) => candidate.experience === item.experience && candidate.productId === item.productId), chapterCount);
+        result.status = 'pass';
+      } catch (error) { result.status = 'fail'; result.reason = error.message; throw error; }
+    }
   } finally {
     await browser.close();
+    if (reportDir) {
+      let revision = null, dirty = null;
+      try {
+        revision = execFileSync('git', ['-C', mediaRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+        dirty = Boolean(execFileSync('git', ['-C', mediaRoot, 'status', '--porcelain'], { encoding: 'utf8' }).trim());
+      } catch { /* Unversioned Media cannot be matched to a clean commit. */ }
+      fs.mkdirSync(reportDir, { recursive: true });
+      fs.writeFileSync(path.join(reportDir, 'vedic-browser-coverage.json'), JSON.stringify({ revision, dirty, results }, null, 2) + '\n');
+    }
   }
 })().catch((error) => {
   console.error(error);

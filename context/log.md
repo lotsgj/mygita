@@ -199,3 +199,7 @@ CI follow-up: Media now supplies a D.1 illustration, so the browser regression c
 CI follow-up: the GA privacy test excludes the initialization Date from its profile-ID search; timestamps can coincidentally contain the digits `99`, while configuration and event payloads remain checked.
 CI follow-up: the navigation browser fixture replaces matching manifest entries because published Media now has navigation files with those same paths.
 
+## W-0038 · 2026-12-29 · Codex · fix · Media-driven regression and coverage
+Changed: discover configured product/book cases and test examples from actual Media; report browser outcomes, unexercised scenarios and Media revision locally and in CI. Media publication does not trigger MyGita CI or a release; no Kit change.
+Tests: full `pnpm run test:regression` passed against clean Media `979ad1f2c47c3113a953cc66ead5340b908fdaab`; final Gita and report-classification checks passed again. Coverage is in ignored `test-results/media-coverage.md`; no deployment or push performed.
+

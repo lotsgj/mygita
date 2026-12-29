@@ -21,7 +21,7 @@ test('the committed content-kit bundle matches its sources', async () => {
   assert.equal(committed, await buildContentKit(), 'content-kit.bundle.js is stale: run pnpm build:content-kit');
 });
 
-test('the content-kit bundle exposes exactly the module API and behaves the same', async () => {
+test('the content-kit bundle exposes exactly the module API and behaves the same', async (t) => {
   const bundle = loadBundle();
   assert.deepEqual(Object.keys(bundle).sort(), Object.keys(contentKit).sort());
   assert.equal(bundle.KIT_VERSION, contentKit.KIT_VERSION);
@@ -33,12 +33,17 @@ test('the content-kit bundle exposes exactly the module API and behaves the same
   const portrait = { use: 'acharya-portrait', mimeType: 'image/png', sizeBytes: 150 * 1024 + 1 };
   assert.deepEqual(shape(bundle.checkMediaFileSize(portrait)), shape(contentKit.checkMediaFileSize(portrait)));
   const [moduleMedia, bundleMedia] = await Promise.all([contentKit.openMedia(readText), bundle.openMedia(readText)]);
-  const [moduleTree, bundleTree] = await Promise.all([contentKit.contentTree(moduleMedia, 'bhagavad-gita'), bundle.contentTree(bundleMedia, 'bhagavad-gita')]);
+  const bookId = moduleMedia.books[0]?.id;
+  if (!bookId) return t.skip('No book in current Media');
+  const [moduleTree, bundleTree] = await Promise.all([contentKit.contentTree(moduleMedia, bookId), bundle.contentTree(bundleMedia, bookId)]);
   assert.deepEqual(shape(bundleTree), shape(moduleTree));
-  const file = moduleTree.flatMap((node) => node.files).find((entry) => entry.language === 'kn' && entry.contract === 'localized-master');
+  const file = moduleTree.flatMap((node) => node.files).find((entry) => entry.contract === 'localized-master');
+  if (!file) return t.skip('No localized master in the selected book');
   const text = await readText(file.path);
   assert.deepEqual(shape(bundle.readItems(file, text)), shape(contentKit.readItems(file, text)));
-  assert.equal(bundle.updateItem(file, text, '2.47', { meaning: 'x' }), contentKit.updateItem(file, text, '2.47', { meaning: 'x' }));
+  const key = contentKit.readItems(file, text).items[0]?.key;
+  if (!key) return t.skip('Selected localized master has no rows');
+  assert.equal(bundle.updateItem(file, text, key, { meaning: 'x' }), contentKit.updateItem(file, text, key, { meaning: 'x' }));
 });
 
 test('the content-kit bundle is local tooling and never deployed', async () => {

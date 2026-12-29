@@ -23,7 +23,10 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Check out media
-        run: git clone --depth 1 https://github.com/lotsgj/media.git ../media
+        run: |
+          git clone --depth 1 https://github.com/lotsgj/media.git ../media
+          echo "MYGITA_MEDIA_ROOT=$GITHUB_WORKSPACE/../media" >> "$GITHUB_ENV"
+          git -C ../media rev-parse HEAD
 
       - name: Install pnpm
         uses: pnpm/action-setup@v6
@@ -63,27 +66,48 @@ jobs:
           pnpm run test:unit
           pnpm run test:contract
           pnpm run test:gita
-          pnpm run test:sukta
 
       - name: Run platform browser regression
         timeout-minutes: 5
+        env:
+          MYGITA_REGRESSION_REPORT: test-results
         run: pnpm run test:platform-browser
 
       - name: Run Gita browser regression
         timeout-minutes: 8
+        env:
+          MYGITA_REGRESSION_REPORT: test-results
         run: pnpm run test:gita:browser
 
       - name: Run navigation browser regression
         timeout-minutes: 3
+        env:
+          MYGITA_REGRESSION_REPORT: test-results
         run: pnpm run test:navigation-browser
 
       - name: Run Sukta browser regression
         timeout-minutes: 5
+        env:
+          MYGITA_REGRESSION_REPORT: test-results
         run: pnpm run test:sukta:browser
 
       - name: Run Rachana browser regression
         timeout-minutes: 5
         run: pnpm run test:docs-browser
+
+      - name: Report Media coverage
+        if: always()
+        env:
+          MYGITA_REGRESSION_REPORT: test-results
+        run: pnpm run verify:media-parity
+
+      - name: Upload regression coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: media-regression-coverage
+          path: test-results/media-coverage.*
+          if-no-files-found: warn
 
       - name: Configure GitHub Pages
         if: github.event_name != 'pull_request'

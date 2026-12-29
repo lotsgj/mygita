@@ -2,6 +2,8 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const { fileURLToPath } = require('node:url');
+const { execFileSync } = require('node:child_process');
 const { chromium } = require('playwright');
 
 const root = path.resolve(__dirname, '../../../dist/mygita');
@@ -42,11 +44,19 @@ assert.equal(manifest.name, 'MyGita');
 assert.equal(manifest.start_url, './player.html');
 assert.equal(manifest.scope, './');
 assert.equal(assetManifest.distribution, 'mygita');
-assert.ok(Object.keys(assetManifest.assets).some((name) => name.startsWith('products/gita/data/')));
-assert.ok(Object.keys(assetManifest.assets).some((name) => name.startsWith('products/sukta/data/')));
 assert.equal(assetManifest.precache.some((name) => name.startsWith('products/') && name.includes('/data/')), true, 'product configuration is shell-precached so cached media remains navigable offline');
 
 (async () => {
+  if (process.env.MYGITA_REGRESSION_REPORT) {
+    fs.rmSync(path.resolve(process.env.MYGITA_REGRESSION_REPORT, 'browser-coverage.json'), { force: true });
+  }
+  const { discoverExperiences, RegressionMediaSource, loadExperienceCase } = await import('../../scripts/regression-index.mjs');
+  const cases = await discoverExperiences();
+  const mediaSource = new RegressionMediaSource(mediaRoot);
+  const products = [...new Set(cases.map((item) => item.productId))];
+  const chosen = cases.findLast((item) => item.config.renderer === 'verse-chant');
+  assert.ok(chosen, 'a configured chant experience is required for this renderer regression');
+  for (const item of cases) assert.ok(Object.keys(assetManifest.assets).some((name) => name.startsWith(`products/${item.product}/data/`)), `${item.productId} configuration is built`);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   let browser;
   let context;
@@ -74,6 +84,7 @@ assert.equal(assetManifest.precache.some((name) => name.startsWith('products/') 
     return route.fulfill({ status: 200, contentType: mime[path.extname(file)] || 'application/octet-stream', headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' }, body: fs.readFileSync(file) });
     });
     const page = await context.newPage();
+  const browserResults = [];
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('response', (response) => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`); });
@@ -89,8 +100,7 @@ assert.equal(assetManifest.precache.some((name) => name.startsWith('products/') 
   await page.locator('#profile-attach-id').fill(TEST_PID);
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.locator('#product-list .product-pill').first().waitFor();
-  assert.equal(await page.locator('#product-list .product-pill').count(), 2);
-  assert.equal(await page.locator('[data-product-id="bhagavad-gita"]').getAttribute('aria-selected'), 'true');
+  await page.waitForFunction((count) => document.querySelectorAll('#product-list .product-pill').length === count, products.length);
   assert.equal(await page.locator('[data-app-name]').innerText(), 'MyGita');
   assert.equal(await page.title(), 'MyGita');
   await context.addInitScript((pid) => {
@@ -106,19 +116,19 @@ assert.equal(assetManifest.precache.some((name) => name.startsWith('products/') 
   assert.match(await page.locator('#analytics-info-overlay').innerText(), /Microsoft Clarity/);
   assert.match(await page.locator('#analytics-info-overlay').innerText(), /Google Analytics/);
   await page.locator('#analytics-info-overlay .close-dialog').click();
-  await page.locator('[data-product-id="sukta"]').click();
+  await page.locator(`[data-product-id="${chosen.productId}"]`).click();
   await page.locator('#diksoochi').waitFor();
-  assert.equal(await page.locator('[data-product-id="sukta"]').getAttribute('aria-selected'), 'true');
-  assert.equal(await page.locator('#sukta-chant-link').isVisible(), true);
-  assert.match(page.url(), /[?&]product=sukta/);
+  assert.equal(await page.locator(`[data-product-id="${chosen.productId}"]`).getAttribute('aria-selected'), 'true');
+  assert.equal(await page.locator(`#${chosen.experience}-link`).isVisible(), true);
+  assert.ok([null, chosen.productId].includes(new URL(page.url()).searchParams.get('product')));
   assert.equal(await page.locator('[data-app-name]').innerText(), 'MyGita', 'product selection must not rename the platform');
   assert.equal(await page.title(), 'MyGita');
   await page.locator('#diksoochi [data-about]').click();
   assert.equal(await page.locator('#about-title').innerText(), 'About MyGita');
   await page.locator('[data-about-close]').click();
   await page.goto(`${base}?view=diksoochi`, { waitUntil: 'networkidle' });
-  assert.equal(await page.locator('[data-product-id="sukta"]').getAttribute('aria-selected'), 'true', 'selected product persists per profile');
-  await page.locator('#sukta-chant-link').click();
+  assert.equal(await page.locator(`[data-product-id="${chosen.productId}"]`).getAttribute('aria-selected'), 'true', 'selected product persists per profile');
+  await page.locator(`#${chosen.experience}-link`).click();
   assert.equal(await page.locator('#experience-detail').isVisible(), true, 'the first experience-card click reveals its detail');
   const detailBox = await page.locator('#experience-detail').boundingBox();
   assert.ok(detailBox && detailBox.y < page.viewportSize().height, 'the revealed experience detail is immediately inside the viewport');
@@ -128,12 +138,62 @@ assert.equal(assetManifest.precache.some((name) => name.startsWith('products/') 
     const visible = await page.locator('body > section:not([hidden]), body > main:not([hidden]), #app:not([hidden]), #error-view:not([hidden])').evaluateAll((elements) => elements.map((element) => `${element.id || element.tagName}:${element.textContent.trim().slice(0, 220)}`));
     throw new Error(`Sukta experience did not open: ${visible.join(' | ')}; media error: ${await page.locator('#file-error').textContent()}; runtime errors: ${errors.join(' | ')}`, { cause: error });
   }
-  assert.match(page.url(), /[?&]product=sukta/);
-  await page.goto(`${base}?product=bhagavad-gita&play=gita-chant&sid=2.47`, { waitUntil: 'networkidle' });
+  assert.ok([null, chosen.productId].includes(new URL(page.url()).searchParams.get('product')));
+  await page.goto(`${base}?product=${encodeURIComponent(chosen.productId)}&play=${encodeURIComponent(chosen.experience)}&collection=${encodeURIComponent(chosen.book)}`, { waitUntil: 'networkidle' });
   await page.locator('.verse-chant-panels').waitFor();
-  assert.match(page.url(), /[?&]product=bhagavad-gita/);
-  assert.equal(await page.locator('#sid-label').innerText(), '2.47');
+  assert.equal(new URL(page.url()).searchParams.get('product'), chosen.productId);
+  assert.ok((await page.locator('#sid-label').innerText()).trim());
   assert.equal(await page.title(), 'MyGita');
+  for (const item of cases) {
+    const result = { product: item.productId, experience: item.experience, book: item.book, scenario: 'Verse UI', status: 'not exercised' };
+    browserResults.push(result);
+    try {
+      const params = new URLSearchParams({ product: item.productId, play: item.experience, collection: item.book });
+      await page.goto(`${base}?${params}`, { waitUntil: 'domcontentloaded' });
+      await page.locator('#sid-label').waitFor({ state: 'visible' });
+      await page.waitForFunction(() => document.documentElement.dataset.contentHydrating === 'false');
+      assert.equal(await page.locator('html').getAttribute('data-content-book'), item.book);
+      result.example = (await page.locator('#sid-label').innerText()).trim();
+      assert.ok(result.example, 'the player displays a verse identifier');
+      assert.ok(await page.locator('#renderer-root').innerText(), 'the player renders verse content');
+      result.status = 'pass';
+      const dataset = await loadExperienceCase(item, mediaSource);
+      const audioResult = { product: item.productId, experience: item.experience, book: item.book, scenario: 'Audio UI', status: 'not exercised' };
+      const audioBinding = Object.values(item.config.bindings || {}).some((binding) => binding.contentType === 'audio');
+      const audioRow = dataset.rows.find((row) => row.media.primaryAudioUrl || row.media.chantFullSaUrl);
+      if (!audioBinding) { audioResult.status = 'not applicable'; audioResult.reason = 'No audio binding'; }
+      else if (!audioRow) audioResult.reason = 'No audio example in the current Media';
+      else {
+        audioResult.example = audioRow.sid;
+        browserResults.push(audioResult);
+        try {
+          params.set('sid', audioRow.sid);
+          await page.goto(`${base}?${params}`, { waitUntil: 'domcontentloaded' });
+          await page.waitForFunction((sid) => document.querySelector('#sid-label')?.innerText.trim() === sid && document.documentElement.dataset.contentHydrating === 'false', audioRow.sid);
+          const actual = await page.locator('#audio').getAttribute('src');
+          const source = new URL(audioRow.media.primaryAudioUrl || audioRow.media.chantFullSaUrl);
+          const expectedPath = source.protocol === 'file:' ? `/${path.relative(mediaRoot, fileURLToPath(source)).split(path.sep).join('/')}` : source.pathname;
+          assert.equal(decodeURIComponent(new URL(actual).pathname), decodeURIComponent(expectedPath), 'player resolves audio from the selected Media item');
+          audioResult.status = 'pass';
+        } catch (error) { audioResult.status = 'fail'; audioResult.reason = error.message; throw error; }
+      }
+      if (!browserResults.includes(audioResult)) browserResults.push(audioResult);
+    } catch (error) {
+      if (result.status !== 'pass') { result.status = 'fail'; result.reason = error.message; }
+      throw error;
+    } finally {
+      if (process.env.MYGITA_REGRESSION_REPORT) {
+        const dir = path.resolve(process.env.MYGITA_REGRESSION_REPORT);
+        fs.mkdirSync(dir, { recursive: true });
+        let revision = null, dirty = null;
+        try {
+          revision = execFileSync('git', ['-C', mediaRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+          dirty = Boolean(execFileSync('git', ['-C', mediaRoot, 'status', '--porcelain'], { encoding: 'utf8' }).trim());
+        } catch { /* An unversioned Media checkout is still usable for browser tests. */ }
+        fs.writeFileSync(path.join(dir, 'browser-coverage.json'), JSON.stringify({ revision, dirty, results: browserResults }, null, 2) + '\n');
+      }
+    }
+  }
   await page.goto(`${base}docs.html`, { waitUntil: 'networkidle' });
   await page.locator('.docs-article h1').waitFor();
   assert.equal(await page.locator('.docs-article h1').innerText(), 'Welcome to Rachana');

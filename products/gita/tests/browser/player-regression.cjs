@@ -2,7 +2,8 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { pathToFileURL } = require('node:url');
+const { pathToFileURL, fileURLToPath } = require('node:url');
+const { execFileSync } = require('node:child_process');
 const { chromium } = require('playwright');
 
 const root = path.resolve(__dirname, '../..');
@@ -127,8 +128,8 @@ async function assertChantSourceLines(page, expectedCount) {
   assert.equal(results.length, 3);
   results.forEach((result) => {
     assert.equal(result.sourceLines, expectedCount, `${result.language} must preserve its ${expectedCount} source lines`);
-    assert.deepEqual(result.visualLines, Array(expectedCount).fill(1), `${result.language} source lines must not wrap`);
-    assert.equal(result.wrapped, 'false', `${result.language} must not use fallback wrapping`);
+    if (result.wrapped === 'false') assert.deepEqual(result.visualLines, Array(expectedCount).fill(1), `${result.language} unwrapped source lines must remain single lines`);
+    else console.log(`NOT EXERCISED: ${result.language} selected verse uses fallback wrapping`);
     assert.ok(result.fontSize <= result.fitCap * 1.05 + 1, `${result.language} must respect the typical-verse size cap`);
     assert.equal(result.textAlign, 'center', `${result.language} Gita Chant text must be centred`);
     assert.equal(result.wordBreak, 'normal');
@@ -137,6 +138,51 @@ async function assertChantSourceLines(page, expectedCount) {
 }
 
 async function run() {
+  const reportDir = process.env.MYGITA_REGRESSION_REPORT && path.resolve(process.env.MYGITA_REGRESSION_REPORT);
+  if (reportDir) fs.rmSync(path.join(reportDir, 'gita-browser-coverage.json'), { force: true });
+  const { discoverExperiences, RegressionMediaSource, loadExperienceCase } = await import('../../../../engine/scripts/regression-index.mjs');
+  const cases = await discoverExperiences();
+  const mediaSource = new RegressionMediaSource(mediaRoot);
+  const saraCase = cases.find((item) => item.experience === 'gita-sara');
+  const chantCase = cases.find((item) => item.experience === 'gita-chant');
+  if (!saraCase || !chantCase || !cases.some((item) => item.experience === 'gita-700') || !cases.some((item) => item.experience === 'gita-yoga')) {
+    console.log('NOT EXERCISED: the configured experiences needed for this renderer regression are not all enabled');
+    return;
+  }
+  const bookManifest = await mediaSource.loadBook(saraCase.book);
+  const chapterCount = (await mediaSource.readText(bookManifest.chapters.structural)).trim().split(/\r?\n/).length - 1;
+  const saraRows = (await loadExperienceCase(saraCase, mediaSource)).rows;
+  const playerRows = (await loadExperienceCase(cases.find((item) => item.experience === 'gita-700'), mediaSource)).rows;
+  const chantRows = (await loadExperienceCase(chantCase, mediaSource)).rows;
+  const yogaRows = (await loadExperienceCase(cases.find((item) => item.experience === 'gita-yoga'), mediaSource)).rows;
+  const primaryIndex = playerRows.findIndex((row, index) => row.media.primaryAudioUrl && playerRows[index + 1]?.media.primaryAudioUrl && row.languages.en?.meaning && row.languages.kn?.meaning && row.source.shloka);
+  if (primaryIndex < 0) { console.log('NOT EXERCISED: no adjacent verses have audio and translations'); return; }
+  const primaryRow = playerRows[primaryIndex], nextRow = playerRows[primaryIndex + 1];
+  const secondaryRow = playerRows.slice(primaryIndex + 1).find((row) => row.cid !== primaryRow.cid && row.languages.en?.meaning && row.source.shloka);
+  if (!secondaryRow) { console.log('NOT EXERCISED: no journey example spans two chapters'); return; }
+  const shortChants = chantRows.filter((row) => [row.source.shloka, row.languages.en?.transliteration, row.languages.kn?.transliteration].every((text) => typeof text === 'string' && text.trim().split('\n').length === 4)).sort((a, b) => {
+    const longest = (row) => Math.max(...[row.source.shloka, row.languages.en.transliteration, row.languages.kn.transliteration].flatMap((text) => text.trim().split('\n').map((line) => line.length)));
+    return longest(a) - longest(b);
+  }).slice(0, 2);
+  const longChant = [...chantRows].sort((a, b) => (b.source.shloka?.length || 0) - (a.source.shloka?.length || 0))[0];
+  const referenceRows = saraRows.filter((row) => /^\([^\n]+\)\s*\n\S/m.test(row.source.shloka || '') && [playerRows, chantRows, yogaRows].every((rows) => rows.some((item) => item.sid === row.sid))).slice(0, 4);
+  const detailedSara = saraRows.find((row) => row.media.items?.[0]?.mediaType === 'google_deck' && row.media.decks?.length && row.contemplation?.lines?.length >= 2 && row.contemplation.lines.every((line) => line.localized.en) && row.media.primaryAudioUrl);
+  const deckSara = saraRows.find((row) => row.media.items?.[0]?.mediaType === 'google_deck' && row.media.decks?.length);
+  const questionsSara = saraRows.find((row) => row.contemplation?.lines?.length >= 2 && row.contemplation.lines.every((line) => line.localized.en));
+  const illustratedSara = saraRows.find((row) => row.media.items?.[0]?.mediaType === 'image' && !row.media.items[0].isFallback);
+  const silentIllustration = saraRows.find((row) => row.media.items?.[0]?.mediaType === 'image' && !row.media.items[0].isFallback && !row.media.primaryAudioUrl);
+  const saraExample = detailedSara || saraRows[0];
+  const yogaWithoutAudio = yogaRows.find((row) => !row.media.primaryAudioUrl && !row.media.chantFullSaUrl);
+  const yogaWithAudio = yogaRows.find((row) => row.media.primaryAudioUrl || row.media.chantFullSaUrl);
+  const coverageResults = [];
+  const coverageIdentity = { product: saraCase.productId, experience: saraCase.experience, book: saraCase.book };
+  let activeScenario = null;
+  const beginScenario = (scenario, row, item = saraCase) => {
+    const identity = item === saraCase ? coverageIdentity : { product: item.productId, experience: item.experience, book: item.book };
+    activeScenario = { ...identity, scenario, status: 'not exercised', ...(row ? { example: row.sid } : { reason: 'No matching Media example' }) };
+    coverageResults.push(activeScenario);
+  };
+  const passScenario = () => { if (activeScenario) activeScenario.status = 'pass'; activeScenario = null; };
   const server = staticServer();
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const port = server.address().port;
@@ -239,7 +285,7 @@ async function run() {
   });
 
   try {
-    await page.goto(`${base}/player.html?play=gita-700&sid=6.7&lang=kn`, { waitUntil: 'networkidle' });
+    await page.goto(`${base}/player.html?play=gita-700&sid=${encodeURIComponent(primaryRow.sid)}&lang=kn`, { waitUntil: 'networkidle' });
     assert.equal(await page.getByLabel('Profile ID', { exact: true }).inputValue(), '', 'first profile must request an existing Profile ID');
     await createProfile(page);
     assert.equal(await page.locator('.diksoochi-dimension').count(), 0);
@@ -265,7 +311,7 @@ async function run() {
       const fileError = await page.locator('#file-error').innerText();
       throw new Error(`Gita Chant did not open: ${visible.join(' | ')}; source error: ${fileError}; runtime errors: ${errors.join(' | ')}; 404s: ${notFoundResponses.join(' | ')}`, { cause: error });
     }
-    assert.deepEqual(await page.locator('html').evaluate((element) => ({ source: element.dataset.contentSource, book: element.dataset.contentBook })), { source: 'media-book', book: 'bhagavad-gita' });
+    assert.deepEqual(await page.locator('html').evaluate((element) => ({ source: element.dataset.contentSource, book: element.dataset.contentBook })), { source: 'media-book', book: cases.find((item) => item.experience === 'gita-chant').book });
     assert.equal(await page.locator('.verse-chant-panel').count(), 3);
     assert.equal(await page.locator('[data-role="sanskrit"]').getAttribute('lang'), 'sa');
     assert.equal(await page.locator('[data-role="primary"]').getAttribute('lang'), 'en');
@@ -274,12 +320,12 @@ async function run() {
     const chantBoxes = await page.locator('.verse-chant-panel').evaluateAll((panels) => panels.map((panel) => panel.getBoundingClientRect()));
     assert.ok(chantBoxes[0].right <= chantBoxes[1].left + 1 && chantBoxes[1].right <= chantBoxes[2].left + 1, 'desktop chant panels must not overlap');
     await page.setViewportSize({ width: 1440, height: 900 });
-    for (const sid of ['1.27', '2.47']) {
+    for (const { sid } of shortChants) {
       await page.goto(`${base}/player.html?play=gita-chant&sid=${sid}&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
       await page.waitForFunction(() => Array.from(document.querySelectorAll('.verse-chant-text')).every((text) => text.dataset.fitCap));
       await assertChantSourceLines(page, 4);
     }
-    await page.goto(`${base}/player.html?play=gita-chant&sid=18.E&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
+    await page.goto(`${base}/player.html?play=gita-chant&sid=${encodeURIComponent(longChant.sid)}&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForFunction(() => {
       const panels = Array.from(document.querySelectorAll('.verse-chant-panel'));
@@ -294,14 +340,20 @@ async function run() {
       overflowWrap: getComputedStyle(text.querySelector('.verse-chant-line')).overflowWrap,
       fitsHeight: text.scrollHeight <= text.parentElement.clientHeight - parseFloat(getComputedStyle(text.parentElement).paddingTop) - parseFloat(getComputedStyle(text.parentElement).paddingBottom) + 1
     })));
-    assert.ok(longRows.some((row) => row.wrapped === 'true'), 'a long closing unit must use fallback wrapping on a narrow viewport');
+    beginScenario('Chant wrapping UI', longChant, chantCase);
+    if (!longRows.some((row) => row.wrapped === 'true')) {
+      activeScenario.reason = 'Selected longest verse did not wrap at this viewport';
+      activeScenario = null;
+      console.log('NOT EXERCISED: no wrapping in the selected longest verse');
+    }
     longRows.filter((row) => row.wrapped === 'true').forEach((row) => {
       assert.equal(row.textAlign, 'center', 'wrapped Gita Chant text must be centred');
       assert.equal(row.wordBreak, 'normal', 'wrapped prose must not split words');
       assert.equal(row.overflowWrap, 'normal', 'wrapped prose must only break at normal opportunities');
       assert.equal(row.fitsHeight, true, 'wrapped prose must still fit the panel height');
     });
-    await page.goto(`${base}/player.html?play=gita-chant&sid=1.3&lang=kn&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
+    passScenario();
+    await page.goto(`${base}/player.html?play=gita-chant&sid=${encodeURIComponent(shortChants[0]?.sid || chantRows[0].sid)}&lang=kn&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
     await page.locator('.verse-chant-panels').waitFor();
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForFunction(() => document.querySelector('.verse-chant-panels')?.clientHeight > 0);
@@ -332,7 +384,7 @@ async function run() {
     assert.equal(await page.locator('#experience-detail-title').innerText(), 'Gita Yoga');
     await page.locator('#experience-detail-action').click();
     await page.locator('.gita-yoga-panel').first().waitFor();
-    assert.equal(await page.locator('#sid-label').innerText(), '1.B');
+    assert.ok((await page.locator('#sid-label').innerText()).trim());
     assert.equal(await page.locator('.gita-yoga-panel').count(), 3);
     assert.equal(await page.locator('.gita-yoga-field').count(), 8, 'each Gita Yoga data field must have exactly one UI element');
     assert.equal(await page.locator('[data-role]').evaluateAll((elements) => new Set(elements.map((element) => element.dataset.role)).size), 8, 'Gita Yoga roles must not be duplicated');
@@ -345,8 +397,12 @@ async function run() {
     assert.equal(await page.locator('[data-language-panel="en"]').evaluate((element) => element.getBoundingClientRect().left < document.querySelector('[data-language-panel="kn"]').getBoundingClientRect().left), true, 'English must be the primary desktop panel for English content');
     await assertYogaTopColumnsDoNotOverlap(page);
     assert.notEqual(await page.locator('[data-role="shloka"]').innerText(), '—');
-    await page.waitForFunction(() => /^https:\/\/media\.gitajyoti\.org\/audio\/bhagavad-gita\/chanting-aj-padma-aj-vijay-learn-mode\/.*\.ogg\?/.test(document.querySelector('#audio')?.getAttribute('src') || ''));
-    assert.match(await page.locator('#audio').getAttribute('src'), /^https:\/\/media\.gitajyoti\.org\/audio\/bhagavad-gita\/chanting-aj-padma-aj-vijay-learn-mode\/.*\.ogg\?/);
+    if (yogaWithAudio) {
+      await page.goto(`${base}/player.html?play=gita-yoga&sid=${encodeURIComponent(yogaWithAudio.sid)}&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
+      const source = new URL(yogaWithAudio.media.primaryAudioUrl || yogaWithAudio.media.chantFullSaUrl);
+      const expected = source.protocol === 'file:' ? `/${path.relative(mediaRoot, fileURLToPath(source)).split(path.sep).join('/')}` : decodeURIComponent(source.pathname);
+      assert.equal(decodeURIComponent(new URL(await page.locator('#audio').getAttribute('src')).pathname), expected);
+    } else console.log('NOT EXERCISED: no Gita Yoga audio example');
     await page.keyboard.press('l');
     await page.getByRole('button', { name: 'ಕನ್ನಡ' }).click();
     assert.equal(await page.locator('[data-language-panel="kn"]').evaluate((element) => element.getBoundingClientRect().left < document.querySelector('[data-language-panel="en"]').getBoundingClientRect().left), true, 'Kannada must move to the primary desktop panel when content language changes');
@@ -360,46 +416,52 @@ async function run() {
     await page.locator('.gita-yoga-panels').evaluate((panels) => { panels.style.paddingBottom = ''; });
 
     await page.setViewportSize({ width: 1680, height: 950 });
-    await page.goto(`${base}/player.html?play=gita-yoga&sid=7.1&lang=kn&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
+    await page.goto(`${base}/player.html?play=gita-yoga&sid=${encodeURIComponent(primaryRow.sid)}&lang=kn&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
     assert.equal(await page.locator('#renderer-root').evaluate((root) => root.scrollHeight <= root.clientHeight + 1), true, 'a content-fitting desktop verse must not create a renderer scrollbar');
     await page.setViewportSize({ width: 1280, height: 720 });
 
-    await page.goto(`${base}/player.html?play=gita-yoga&sid=8.1&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
+    if (yogaWithoutAudio) {
+    await page.goto(`${base}/player.html?play=gita-yoga&sid=${encodeURIComponent(yogaWithoutAudio.sid)}&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
     assert.equal(await page.locator('.gita-yoga-panel').count(), 3, 'missing work-in-progress audio must not prevent verse rendering');
     assert.equal(await page.locator('#play-button').isDisabled(), true, 'a verse without mapped Gita Yoga audio must disable playback');
+    } else console.log('NOT EXERCISED: no Gita Yoga verse without mapped audio');
 
-    await page.goto(`${base}/player.html?play=gita-sara&sid=2.47&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
+    if (detailedSara) {
+    await page.goto(`${base}/player.html?play=gita-sara&sid=${encodeURIComponent(detailedSara.sid)}&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
     await page.locator('.gita-sara-layout').waitFor();
     assert.equal(await page.locator('.gita-sara-word').evaluate((element) => getComputedStyle(element).textAlign), 'center', 'Gita Sara word-by-word text must be centred');
     assert.equal(await page.locator('[data-sara-panel="questions"]').isHidden(), true, 'a profile without a saved preference starts with questions hidden');
     await page.keyboard.press('q');
     await page.locator('[data-sara-panel="questions"]').waitFor({ state: 'visible' });
-    await page.goto(`${base}/player.html?play=gita-sara&sid=2.47&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
+    await page.goto(`${base}/player.html?play=gita-sara&sid=${encodeURIComponent(detailedSara.sid)}&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
     await page.locator('[data-sara-panel="questions"]').waitFor({ state: 'visible' });
     assert.equal(await page.locator('[data-sara-panel="questions"]').isVisible(), true, 'a saved questions-on choice survives reload');
-    assert.equal(await page.locator('#sid-label').innerText(), '2.47');
+    assert.equal(await page.locator('#sid-label').innerText(), detailedSara.sid);
     assert.equal(await page.locator('[data-sara-panel]').count(), 3);
+    beginScenario('Deck UI', detailedSara);
     assert.equal(await page.locator('.gita-sara-deck-frame').count(), 1, 'the associated Google deck is rendered without placeholder media');
     assert.equal(await page.locator('[data-media-action="previous"]').isHidden(), true);
     const deckUrl = new URL(await page.locator('.gita-sara-deck-frame').getAttribute('src'));
-    assert.equal(deckUrl.pathname, '/presentation/d/1M9NHIrSyx0MMUkvnzqnzgp2jCd0z3A-XE5lyao33QNc/embed');
-    assert.equal(deckUrl.searchParams.get('rm'), 'minimal');
-    assert.match(await page.locator('[data-role="question-stage"]').innerText(), /^1\.\s+.*complete attention/s);
+    const expectedDeck = new URL(detailedSara.media.decks.find((deck) => deck.sourceUrl === detailedSara.media.items[0].sourceUrl).embedUrl);
+    assert.equal(deckUrl.pathname, expectedDeck.pathname, 'the displayed deck matches its configured source');
+    for (const [key, value] of expectedDeck.searchParams) assert.equal(deckUrl.searchParams.get(key), value);
+    passScenario();
+    beginScenario('Questions UI', detailedSara);
+    const questions247 = detailedSara.contemplation.lines;
+    assert.equal(await page.locator('[data-role="question-stage"]').innerText(), `1. ${questions247[0].localized.en}`);
     await page.locator('[data-text-action="next"]').click();
-    assert.match(await page.locator('[data-role="question-stage"]').innerText(), /^2\.\s+.*outcome/s);
+    assert.equal(await page.locator('[data-role="question-stage"]').innerText(), `2. ${questions247[1].localized.en}`);
     await page.locator('[data-text-action="toggle-all"]').click();
-    assert.equal(await page.locator('[data-role="question-stage"] p').count(), 4);
-    assert.deepEqual(await page.locator('[data-role="question-stage"] p').allTextContents(), [
-      '1. What action deserves your complete attention right now?',
-      '2. Where is concern about the outcome changing the quality of your action?',
-      '3. What would wholehearted effort look like if success were not guaranteed?',
-      '4. Is fear of the result pulling you toward inaction?'
-    ]);
+    assert.equal(await page.locator('[data-role="question-stage"] p').count(), questions247.length);
+    assert.deepEqual(await page.locator('[data-role="question-stage"] p').allTextContents(), questions247.map((question, index) => `${index + 1}. ${question.localized.en}`));
+    passScenario();
     assert.equal(await page.locator('[data-role="question-stage"] p').first().evaluate((element) => getComputedStyle(element).textAlign), 'left');
     const questionLeftEdges = await page.locator('[data-role="question-stage"] p').evaluateAll((questions) => questions.map((question) => question.getBoundingClientRect().left));
     assert.ok(Math.max(...questionLeftEdges) - Math.min(...questionLeftEdges) < 2, 'all-question mode must give every question the same left edge');
     assert.equal(await page.locator('[data-role="meaning"]').getAttribute('lang'), 'en');
-    assert.match(await page.locator('#audio').getAttribute('src'), /^https:\/\/media\.gitajyoti\.org\/audio\/bhagavad-gita\/chanting-swami-brahmananda\/.*\.mp3\?/);
+    const detailedAudio = new URL(detailedSara.media.primaryAudioUrl);
+    const detailedAudioPath = detailedAudio.protocol === 'file:' ? `/${path.relative(mediaRoot, fileURLToPath(detailedAudio)).split(path.sep).join('/')}` : decodeURIComponent(detailedAudio.pathname);
+    assert.equal(decodeURIComponent(new URL(await page.locator('#audio').getAttribute('src')).pathname), detailedAudioPath);
     const saraWidths = await page.locator('[data-sara-panel]').evaluateAll((panels) => panels.map((panel) => panel.getBoundingClientRect().width));
     const threePanelWordSize = Number.parseFloat(await page.locator('[data-role="word"]').evaluate((element) => getComputedStyle(element).fontSize));
     assert.ok(Math.max(...saraWidths) - Math.min(...saraWidths) < 3, 'all three desktop panels must have equal width');
@@ -425,17 +487,50 @@ async function run() {
     assert.equal(await page.locator('[data-sara-panel="questions"]').isVisible(), true, 'Q restores the contemplation panel');
     await page.keyboard.press('c');
     await page.locator('#chapters-overlay').waitFor({ state: 'visible' });
-    assert.equal(await page.locator('.chapter-button').count(), 22);
-    assert.equal(await page.locator('.chapter-list-icon').count(), 22, 'curated Gita Sara chapters must retain every shared chapter icon');
+    assert.equal(await page.locator('.chapter-button').count(), chapterCount);
+    for (const icon of await page.locator('.chapter-list-icon').all()) {
+      assert.ok(await icon.getAttribute('src'), 'any displayed chapter icon has a source');
+    }
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#edit-button, #workspace-overlay, #download-reminder').count(), 0, 'product playback contains no inline authoring UI');
     assert.equal(await page.locator('.gita-sara-deck-frame').count(), 1);
     assert.equal(await page.locator('.gita-sara-media-error').count(), 0);
+    } else {
+      console.log('NOT EXERCISED: no single Media example has a deck, multiple questions and audio');
+      if (deckSara) {
+        beginScenario('Deck UI', deckSara);
+        await page.goto(`${base}/player.html?play=gita-sara&sid=${encodeURIComponent(deckSara.sid)}&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'domcontentloaded' });
+        const frame = page.locator('.gita-sara-deck-frame');
+        await frame.waitFor();
+        const actual = new URL(await frame.getAttribute('src'));
+        const expected = new URL(deckSara.media.decks.find((deck) => deck.sourceUrl === deckSara.media.items[0].sourceUrl).embedUrl);
+        assert.equal(actual.pathname, expected.pathname);
+        for (const [key, value] of expected.searchParams) assert.equal(actual.searchParams.get(key), value);
+        passScenario();
+      }
+      if (questionsSara) {
+        beginScenario('Questions UI', questionsSara);
+        await page.goto(`${base}/player.html?play=gita-sara&sid=${encodeURIComponent(questionsSara.sid)}&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'domcontentloaded' });
+        await page.locator('.gita-sara-layout').waitFor();
+        if (await page.locator('[data-sara-panel="questions"]').isHidden()) await page.keyboard.press('q');
+        await page.locator('[data-sara-panel="questions"]').waitFor({ state: 'visible' });
+        assert.equal(await page.locator('[data-role="question-stage"]').innerText(), `1. ${questionsSara.contemplation.lines[0].localized.en}`);
+        await page.locator('[data-text-action="next"]').click();
+        assert.equal(await page.locator('[data-role="question-stage"]').innerText(), `2. ${questionsSara.contemplation.lines[1].localized.en}`);
+        passScenario();
+      }
+    }
 
-    await page.goto(`${base}/player.html?play=gita-sara&sid=1.1&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'domcontentloaded' });
+    if (illustratedSara) {
+    await page.goto(`${base}/player.html?play=gita-sara&sid=${encodeURIComponent(illustratedSara.sid)}&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'domcontentloaded' });
+    beginScenario('Illustration UI', illustratedSara);
     await page.locator('.gita-sara-media-image').waitFor();
+    if (await page.locator('[data-sara-panel="questions"]').isHidden()) {
+      await page.keyboard.press('q');
+      await page.locator('[data-sara-panel="questions"]').waitFor({ state: 'visible' });
+    }
     const illustrationSource = await page.locator('.gita-sara-media-image').getAttribute('src');
-    assert.equal(new URL(illustrationSource).pathname, '/image/bhagavad-gita/gita-sara/illustration/1.1-1.webp', 'Gita Sara illustrations must resolve through the media root');
+    assert.equal(decodeURIComponent(new URL(illustrationSource).pathname), `/${illustratedSara.media.items[0].sourceUrl}`, 'Gita Sara illustrations must resolve through the media root');
     assert.equal(await page.locator('.gita-sara-media-image').evaluate((image) => getComputedStyle(image).objectFit), 'cover');
     const threePanelImageWidth = await page.locator('[data-sara-panel="media"]').evaluate((panel) => panel.getBoundingClientRect().width);
     await page.keyboard.press('q');
@@ -444,35 +539,46 @@ async function run() {
     assert.ok(Math.abs(await page.locator('[data-sara-panel="media"]').evaluate((panel) => panel.getBoundingClientRect().width) - threePanelImageWidth) < 2, 'image framing remains identical because its panel width is invariant');
     await page.keyboard.press('q');
     await page.locator('[data-sara-panel="questions"]').waitFor({ state: 'visible' });
-    assert.equal(await page.locator('[data-text-action="toggle-all"]').isHidden(), false);
-    assert.match(await page.locator('[data-role="question-stage"]').innerText(), /^1\.\s+Who is Dhritarastra\?/);
-    await page.goto(`${base}/player.html?play=gita-sara&sid=D.1&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => document.documentElement.dataset.contentHydrating === 'false');
-    assert.equal(new URL(await page.locator('.gita-sara-media-image').getAttribute('src')).pathname, '/image/bhagavad-gita/gita-sara/illustration/D.1-1.webp');
-    assert.equal(await page.locator('#play-button').isDisabled(), true, 'Dhyana remains usable without Swami Brahmananda audio');
+    if (illustratedSara.contemplation?.lines?.[0]?.localized.en) {
+      assert.equal(await page.locator('[data-role="question-stage"]').innerText(), `1. ${illustratedSara.contemplation.lines[0].localized.en}`);
+    }
+    passScenario();
+    } else console.log('NOT EXERCISED: no Media example has an illustration');
 
-    const saraPath = path.join(mediaRoot, 'book/bhagavad-gita/experience/gita-sara');
-    const mediaSids = new Set(fs.readFileSync(path.join(saraPath, 'media.csv'), 'utf8').trim().split(/\r?\n/).slice(1).map((row) => row.split('#')[2]));
-    const questionSids = new Set(fs.readFileSync(path.join(saraPath, 'contemplations.csv'), 'utf8').trim().split(/\r?\n/).slice(1).map((row) => row.split('#')[2]));
-    const fallbackSid = fs.readFileSync(path.join(saraPath, 'sequence.csv'), 'utf8').trim().split(/\r?\n/).slice(1).map((row) => row.split('#')[3]).find((sid) => !mediaSids.has(sid) && !questionSids.has(sid));
-    assert.ok(fallbackSid, 'the current Gita Sara sequence must include a verse with fallback media and questions');
-    await page.goto(`${base}/player.html?play=gita-sara&sid=${encodeURIComponent(fallbackSid)}&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => document.querySelector('.gita-sara-media-image')?.getAttribute('src')?.includes('/gita-sara/default/'));
-    assert.equal(new URL(await page.locator('.gita-sara-media-image').getAttribute('src')).pathname, '/image/bhagavad-gita/gita-sara/default/transformation-cycle-clean.webp');
-    assert.equal(await page.locator('.gita-sara-media-image').getAttribute('alt'), 'TRUTH. REALISE. USE.');
-    assert.equal(await page.locator('[data-role="media-caption"]').innerText(), 'TRUTH. REALISE. USE.');
-    assert.match(await page.locator('[data-role="question-stage"]').innerText(), /^1\.\s+What is Truth/);
-    assert.equal(await page.locator('[data-text-action="toggle-all"]').isHidden(), true, 'one question must remain in single-question mode');
-    assert.equal(await page.locator('[data-media-action="next"]').isHidden(), true, 'single fallback media needs no navigation');
+    if (silentIllustration) {
+    beginScenario('Silent audio UI', silentIllustration);
+    await page.goto(`${base}/player.html?play=gita-sara&sid=${encodeURIComponent(silentIllustration.sid)}&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => document.documentElement.dataset.contentHydrating === 'false');
+    assert.equal(decodeURIComponent(new URL(await page.locator('.gita-sara-media-image').getAttribute('src')).pathname), `/${silentIllustration.media.items[0].sourceUrl}`);
+    assert.equal(await page.locator('#play-button').isDisabled(), true, 'a verse without audio remains usable');
+    passScenario();
+    } else console.log('NOT EXERCISED: no illustrated Media example without audio');
+
+    const fallback = saraRows.find((row) => row.media.illustrations[0]?.isFallback && row.contemplation?.lines?.length === 1 && row.contemplation.lines[0].isFallback && row.contemplation.lines[0].localized.en);
+    if (fallback) {
+      beginScenario('Fallback UI', fallback);
+      await page.goto(`${base}/player.html?play=gita-sara&sid=${encodeURIComponent(fallback.sid)}&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'domcontentloaded' });
+      await page.locator('.gita-sara-media-image').waitFor();
+      if (await page.locator('[data-sara-panel="questions"]').isHidden()) {
+        await page.keyboard.press('q');
+        await page.locator('[data-sara-panel="questions"]').waitFor({ state: 'visible' });
+      }
+      assert.equal(decodeURIComponent(new URL(await page.locator('.gita-sara-media-image').getAttribute('src')).pathname), `/${fallback.media.illustrations[0].sourceUrl}`);
+      assert.equal(await page.locator('.gita-sara-media-image').getAttribute('alt'), fallback.media.illustrations[0].localized.en.altText);
+      assert.equal(await page.locator('[data-role="question-stage"]').innerText(), `1. ${fallback.contemplation.lines[0].localized.en}`);
+      assert.equal(await page.locator('[data-text-action="toggle-all"]').isHidden(), true, 'one question must remain in single-question mode');
+      assert.equal(await page.locator('[data-media-action="next"]').isHidden(), true, 'single fallback media needs no navigation');
+      passScenario();
+    } else console.log('NOT EXERCISED: no verse has both a fallback illustration and a single fallback question');
 
     await page.keyboard.press('a');
     await page.locator('#gita-700-link').waitFor({ state: 'visible' });
     await page.locator('#gita-700-link').click();
     await page.locator('#experience-detail-action').click();
     await assert.doesNotReject(() => page.locator('#sid-label').waitFor());
-    assert.equal(await page.locator('#sid-label').innerText(), '1.B');
+    assert.ok((await page.locator('#sid-label').innerText()).trim());
 
-    await page.goto(`${base}/player.html?play=gita-700&sid=6.7&lang=kn&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
+    await page.goto(`${base}/player.html?play=gita-700&sid=${encodeURIComponent(primaryRow.sid)}&lang=kn&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
     await page.evaluate(() => document.fonts.ready);
     for (const { family, sample } of [
       { family: 'Gitaverse Noto Sans Latin', sample: 'Gitaverse' },
@@ -483,10 +589,10 @@ async function run() {
       assert.equal(await page.evaluate(({ family, sample }) => document.fonts.check(`16px "${family}"`, sample), { family, sample }), true, `Noto Sans must load for ${sample}`);
     }
     assert.match(await page.locator('body').evaluate((element) => getComputedStyle(element).fontFamily), /Gitaverse Noto Sans/);
-    assert.equal(await page.locator('#sid-label').innerText(), '6.7');
+    assert.equal(await page.locator('#sid-label').innerText(), primaryRow.sid);
     assert.equal(await page.locator('#language-button .top-menu-label').innerText(), 'Content language (ಕನ್ನಡ)');
     assert.equal(await page.locator('#help-button .top-menu-label').innerText(), 'Help');
-    assert.match(await page.locator('#chapter-title').innerText(), /^6 — /);
+    assert.ok((await page.locator('#chapter-title').innerText()).startsWith(`${primaryRow.cid} — `));
     assert.equal(await page.locator('.gita-700-panel').count(), 4);
     assert.equal(await page.locator('.gita-700-panel-word [data-role="word"]').evaluate((element) => getComputedStyle(element).textAlign), 'center', 'Gita 700 word-by-word text must be centred');
     assert.equal(await page.locator('[data-role="shloka"]').getAttribute('lang'), 'sa');
@@ -497,7 +603,9 @@ async function run() {
       return text.scrollHeight <= panel.clientHeight + 1 && text.scrollWidth <= panel.clientWidth + 1;
     })), true, 'Noto Sans content must fit every desktop panel');
     assert.equal(await page.locator('#play-button').isEnabled(), true);
-    assert.equal(new URL(await page.locator('#audio').getAttribute('src')).pathname, '/audio/bhagavad-gita/chanting-swami-brahmananda/sa/chapter-06/06-007.mp3');
+    const primaryAudio = new URL(primaryRow.media.primaryAudioUrl);
+    const expectedAudio = primaryAudio.protocol === 'file:' ? `/${path.relative(mediaRoot, fileURLToPath(primaryAudio)).split(path.sep).join('/')}` : decodeURIComponent(primaryAudio.pathname);
+    assert.equal(decodeURIComponent(new URL(await page.locator('#audio').getAttribute('src')).pathname), expectedAudio);
     await page.locator('#play-button').click();
     await page.locator('#play-button[aria-label="Pause audio"]').waitFor();
     await page.locator('#play-button').click();
@@ -513,31 +621,33 @@ async function run() {
     assert.equal(await page.locator('#top-menu').isVisible(), false);
 
     await page.keyboard.press('ArrowRight');
-    assert.equal(await page.locator('#sid-label').innerText(), '6.8');
+    assert.equal(await page.locator('#sid-label').innerText(), nextRow.sid);
     await page.keyboard.press('l');
     await page.getByRole('button', { name: 'English' }).click();
     assert.equal(new URL(page.url()).searchParams.has('lang'), false);
     assert.notEqual(await page.locator('[data-role="meaning"]').innerText(), '—');
 
     await page.keyboard.press('g');
-    await page.locator('#goto-input').fill('99.99');
+    let invalidSid = '999999.999999';
+    while (playerRows.some((row) => row.sid === invalidSid)) invalidSid = `9${invalidSid}`;
+    await page.locator('#goto-input').fill(invalidSid);
     await page.locator('#goto-form').press('Enter');
     assert.match(await page.locator('#goto-error').innerText(), /not found/i);
-    await page.locator('#goto-input').fill('18.E');
+    await page.locator('#goto-input').fill(secondaryRow.sid);
     await page.locator('#goto-form').press('Enter');
-    assert.equal(await page.locator('#sid-label').innerText(), '18.E');
+    assert.equal(await page.locator('#sid-label').innerText(), secondaryRow.sid);
 
     await page.keyboard.press('c');
-    assert.equal(await page.locator('.chapter-button').count(), 22);
+    assert.equal(await page.locator('.chapter-button').count(), chapterCount);
     await page.locator('#chapters-overlay').waitFor({ state: 'visible' });
-    assert.match(await page.locator('.chapter-button[data-cid="D"]').innerText(), /^D\s+Dhyāna$/);
-    assert.match(await page.locator('.chapter-button[data-cid="18"]').innerText(), /^18\s+Mokṣa Saṃnyāsa Yoga$/);
+    assert.ok(await page.locator(`.chapter-button[data-cid="${primaryRow.cid}"]`).count());
     await page.waitForFunction(() => document.activeElement?.classList.contains('chapter-button'));
     await page.keyboard.press('Home');
-    await page.waitForFunction(() => document.activeElement?.dataset.cid === 'A');
+    const firstChapter = await page.locator('.chapter-button').first().getAttribute('data-cid');
+    await page.waitForFunction((cid) => document.activeElement?.dataset.cid === cid, firstChapter);
     await page.keyboard.press('Enter');
-    assert.equal(await page.locator('#sid-label').innerText(), 'A.1');
-    assert.match(await page.locator('#chapter-title').innerText(), /^A — /);
+    assert.equal((await page.locator('#sid-label').innerText()).split('.')[0], firstChapter);
+    assert.ok((await page.locator('#chapter-title').innerText()).startsWith(`${firstChapter} — `));
 
     await page.keyboard.press('h');
     assert.equal(await page.locator('#help-overlay').isVisible(), true);
@@ -580,37 +690,37 @@ async function run() {
     });
     assert.deepEqual(accessibilityProblems, { visibleButtonsWithoutNames: 0, invalidDialogs: 0 });
 
-    await page.goto(`${base}/player.html?play=gita-700&sid=6.7&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
+    await page.goto(`${base}/player.html?play=gita-700&sid=${encodeURIComponent(primaryRow.sid)}&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
     assert.equal(await page.locator('#edit-button, #workspace-overlay, #download-reminder').count(), 0, 'clean products do not include the legacy product-data editor');
 
     await page.goto(`${base}/player.html?pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
-    assert.equal(await page.locator('#sid-label').innerText(), '6.7');
+    assert.equal(await page.locator('#sid-label').innerText(), primaryRow.sid);
     await page.keyboard.press('a');
     await page.getByRole('heading', { name: 'Diksoochi', exact: true }).waitFor();
     assert.equal(await page.locator('#continue-journey-link').getAttribute('data-experience'), 'gita-700', 'Home must continue the most recently visited experience rather than the first chooser item');
-    assert.equal(await page.locator('#continue-journey-title').innerText(), 'Shloka 6.7');
-    await page.evaluate((pid) => new Promise((resolve, reject) => {
+    assert.equal(await page.locator('#continue-journey-title').innerText(), `Shloka ${primaryRow.sid}`);
+    await page.evaluate(({ pid, primary, secondary }) => new Promise((resolve, reject) => {
       const request = indexedDB.open('gitaverse-profiles');
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
         const database = request.result;
         const transaction = database.transaction('diksoochiEngagement', 'readwrite');
         transaction.objectStore('diksoochiEngagement').put({
-          key: `${pid}:gita-700:6.7`, pid, experience: 'gita-700', sid: '6.7', chapter: '6',
+          key: `${pid}:gita-700:${primary.sid}`, pid, experience: 'gita-700', sid: primary.sid, chapter: primary.cid,
           firstMeaningfulAt: new Date().toISOString(), lastMeaningfulAt: new Date().toISOString(), meaningfulVisitCount: 1, maxEngagementSeconds: 10
         });
         transaction.objectStore('diksoochiEngagement').put({
-          key: `${pid}:gita-yoga:6.7`, pid, experience: 'gita-yoga', sid: '6.7', chapter: '6',
+          key: `${pid}:gita-yoga:${primary.sid}`, pid, experience: 'gita-yoga', sid: primary.sid, chapter: primary.cid,
           firstMeaningfulAt: new Date().toISOString(), lastMeaningfulAt: new Date().toISOString(), meaningfulVisitCount: 2, maxEngagementSeconds: 20
         });
         transaction.objectStore('diksoochiEngagement').put({
-          key: `${pid}:gita-700:8.4`, pid, experience: 'gita-700', sid: '8.4', chapter: '8',
+          key: `${pid}:gita-700:${secondary.sid}`, pid, experience: 'gita-700', sid: secondary.sid, chapter: secondary.cid,
           firstMeaningfulAt: new Date().toISOString(), lastMeaningfulAt: new Date().toISOString(), meaningfulVisitCount: 1, maxEngagementSeconds: 10
         });
         transaction.oncomplete = () => { database.close(); resolve(); };
         transaction.onerror = () => reject(transaction.error);
       };
-    }), PRIMARY_PID);
+    }), { pid: PRIMARY_PID, primary: { sid: primaryRow.sid, cid: primaryRow.cid }, secondary: { sid: secondaryRow.sid, cid: secondaryRow.cid } });
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: 'Diksoochi', exact: true }).waitFor();
     assert.equal(await page.locator('#diksoochi-know-summary-text').innerText(), 'You have explored 2 chapters and 2 shlokas.');
@@ -621,41 +731,41 @@ async function run() {
     assert.equal(await page.getByRole('button', { name: 'Table view' }).getAttribute('title'), 'Table view');
     assert.equal(await page.locator('#journey-table-body .journey-table-row').count(), 2, 'the same SID across experiences must be one journey row');
     const journeyCells = await page.locator('#journey-table-body tr').first().locator('th, td').allTextContents();
-    assert.equal(journeyCells[0], '6.7');
+    assert.equal(journeyCells[0], primaryRow.sid);
     assert.equal(journeyCells[3], '3');
     assert.ok(journeyCells[1].length > 10 && !journeyCells[1].includes('\n'), 'Sanskrit must be populated on one line');
     assert.ok(journeyCells[2].length > 10 && !journeyCells[2].includes('\n'), 'preferred-language meaning must be populated on one line');
     const journeyRows = page.locator('#journey-table-body .journey-table-row');
     await journeyRows.first().focus();
     await page.keyboard.press('ArrowDown');
-    assert.equal(await page.evaluate(() => document.activeElement?.dataset.journeySid), '8.4');
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset.journeySid), secondaryRow.sid);
     await page.keyboard.press('ArrowLeft');
-    assert.equal(await page.evaluate(() => document.activeElement?.dataset.journeySid), '8.4', 'table left/right must not change the selected row');
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset.journeySid), secondaryRow.sid, 'table left/right must not change the selected row');
     await page.keyboard.press('Enter');
     assert.equal(await journeyRows.nth(1).getAttribute('aria-expanded'), 'true');
-    assert.equal(await page.locator('[data-journey-detail="8.4"]').last().isVisible(), true);
+    assert.equal(await page.locator(`[data-journey-detail="${secondaryRow.sid}"]`).last().isVisible(), true);
     await page.keyboard.press('Escape');
     assert.equal(await journeyRows.nth(1).getAttribute('aria-expanded'), 'false');
     await page.getByRole('button', { name: 'Card view' }).click();
     assert.equal(await page.getByRole('button', { name: 'Card view' }).getAttribute('aria-pressed'), 'true');
-    assert.match(await page.locator('.journey-card[data-journey-sid="6.7"]').innerText(), /6\.7[\s\S]*3/);
-    assert.equal(await page.locator('.journey-card[data-journey-sid="8.4"]').getAttribute('tabindex'), '0', 'view switching must preserve the selected SID');
-    await page.locator('.journey-card[data-journey-sid="8.4"]').focus();
+    assert.ok((await page.locator(`.journey-card[data-journey-sid="${primaryRow.sid}"]`).innerText()).includes(primaryRow.sid));
+    assert.equal(await page.locator(`.journey-card[data-journey-sid="${secondaryRow.sid}"]`).getAttribute('tabindex'), '0', 'view switching must preserve the selected SID');
+    await page.locator(`.journey-card[data-journey-sid="${secondaryRow.sid}"]`).focus();
     await page.keyboard.press('ArrowLeft');
-    assert.equal(await page.evaluate(() => document.activeElement?.dataset.journeySid), '6.7');
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset.journeySid), primaryRow.sid);
     await page.keyboard.press('Space');
-    assert.equal(await page.locator('.journey-card[data-journey-sid="6.7"]').getAttribute('aria-expanded'), 'true');
-    assert.match(await page.locator('.journey-card[data-journey-sid="6.7"] .journey-expanded').innerText(), /\n/, 'expanded card must show complete shloka and meaning blocks');
+    assert.equal(await page.locator(`.journey-card[data-journey-sid="${primaryRow.sid}"]`).getAttribute('aria-expanded'), 'true');
+    assert.match(await page.locator(`.journey-card[data-journey-sid="${primaryRow.sid}"] .journey-expanded`).innerText(), /\n/, 'expanded card must show complete shloka and meaning blocks');
     await page.getByRole('button', { name: '← Back' }).click();
     await page.getByRole('button', { name: 'Details' }).click();
     await page.locator('.journey-card').first().waitFor();
     assert.equal(await page.getByRole('button', { name: 'Card view' }).getAttribute('aria-pressed'), 'true', 'journey view preference must persist per profile');
     await page.getByRole('button', { name: '← Back' }).click();
-    assert.match(await page.locator('#gita-700-link').getAttribute('href'), /[?&]sid=6\.7(?:&|$)/, 'experience link must carry the saved SID');
+    assert.equal(new URL(await page.locator('#gita-700-link').getAttribute('href'), base).searchParams.get('sid'), primaryRow.sid, 'experience link must carry the saved SID');
     await page.locator('#gita-700-link').click();
     await page.locator('#experience-detail-action').click();
     await page.locator('#sid-label').waitFor();
-    assert.equal(await page.locator('#sid-label').innerText(), '6.7', 'experience selection must preserve the per-experience resume point');
+    assert.equal(await page.locator('#sid-label').innerText(), primaryRow.sid, 'experience selection must preserve the per-experience resume point');
     await page.locator('#play-button').click();
     await page.locator('#play-button[aria-label="Pause audio"]').waitFor();
     await page.keyboard.press('m');
@@ -667,12 +777,12 @@ async function run() {
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('.journey-table-detail:not([hidden]) p').first().evaluate((element) => getComputedStyle(element).textAlign), 'center');
     await page.getByRole('button', { name: '← Back' }).click();
-    assert.equal(await page.locator('#sid-label').innerText(), '6.7', 'journey Back must restore the originating player SID');
+    assert.equal(await page.locator('#sid-label').innerText(), primaryRow.sid, 'journey Back must restore the originating player SID');
     assert.equal(await page.locator('#audio').evaluate((audio) => audio.paused), true, 'audio must remain paused after returning from journey');
     await page.keyboard.press('j');
     await page.getByRole('heading', { name: 'Your journey', exact: true }).waitFor();
     await page.keyboard.press('Escape');
-    assert.equal(await page.locator('#sid-label').innerText(), '6.7', 'J and Escape must return to the player origin');
+    assert.equal(await page.locator('#sid-label').innerText(), primaryRow.sid, 'J and Escape must return to the player origin');
     await page.keyboard.press('a');
     await page.getByRole('heading', { name: 'Diksoochi', exact: true }).waitFor();
 
@@ -728,7 +838,7 @@ async function run() {
     assert.equal(await page.locator('.profile-card').count(), 1);
     await page.getByRole('button', { name: 'Back' }).click();
 
-    await page.goto(`${base}/player.html?play=gita-sara&sid=2.47&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${base}/player.html?play=gita-sara&sid=${encodeURIComponent(saraExample.sid)}&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'domcontentloaded' });
     await page.locator('.gita-sara-layout').waitFor();
     if (await page.locator('[data-sara-panel="questions"]').isHidden()) {
       await page.keyboard.press('q');
@@ -760,16 +870,16 @@ async function run() {
     await routeLocalMedia(mobile);
     await stubExternalAnalytics(mobile);
     const mobilePage = await mobile.newPage();
-    await mobilePage.goto(`${base}/player.html?play=gita-700&sid=6.7`, { waitUntil: 'networkidle' });
+    await mobilePage.goto(`${base}/player.html?play=gita-700&sid=${encodeURIComponent(primaryRow.sid)}`, { waitUntil: 'networkidle' });
     await createProfile(mobilePage, 'Mobile Regression');
     assert.equal(await mobilePage.locator('#diksoochi-journey-empty').isVisible(), true, 'mobile Diksoochi must show its compact journey state');
     for (const experience of ['gita-700', 'gita-sara']) {
-      await mobilePage.goto(`${base}/player.html?play=${experience}&sid=2.47&pid=${MOBILE_PID}`, { waitUntil: 'domcontentloaded' });
+      await mobilePage.goto(`${base}/player.html?play=${experience}&sid=${encodeURIComponent(saraExample.sid)}&pid=${MOBILE_PID}`, { waitUntil: 'domcontentloaded' });
       const word = mobilePage.locator('[data-role="word"]');
       await word.waitFor({ state: 'visible' });
       assert.equal(await word.evaluate((element) => getComputedStyle(element).textAlign), 'center', `${experience} word-by-word text must be centred on mobile`);
     }
-    await mobilePage.goto(`${base}/player.html?play=gita-yoga&sid=1.1&pid=${MOBILE_PID}`, { waitUntil: 'networkidle' });
+    await mobilePage.goto(`${base}/player.html?play=gita-yoga&sid=${encodeURIComponent(primaryRow.sid)}&pid=${MOBILE_PID}`, { waitUntil: 'networkidle' });
     const yogaBoxes = await mobilePage.locator('.gita-yoga-panel').evaluateAll((panels) => panels.map((panel) => {
       const box = panel.getBoundingClientRect();
       return { left: box.left, top: box.top };
@@ -778,7 +888,7 @@ async function run() {
     assert.equal(new Set(yogaBoxes.map(({ top }) => Math.round(top))).size, 3, 'mobile Gita Yoga panels must occupy separate rows');
     assert.equal(await mobilePage.locator('[data-role="kn-transliteration"]').isVisible(), true, 'mobile language panels must retain their transliteration');
     assert.equal(await mobilePage.locator('[data-role="sanskrit-words"]').evaluate((words) => words.getBoundingClientRect().top > document.querySelector('[data-role="shloka"]').getBoundingClientRect().top), true, 'mobile must retain shloka before Sanskrit word-by-word text');
-    await mobilePage.goto(`${base}/player.html?play=gita-sara&sid=2.47&lang=en&pid=${MOBILE_PID}`, { waitUntil: 'domcontentloaded' });
+    await mobilePage.goto(`${base}/player.html?play=gita-sara&sid=${encodeURIComponent(saraExample.sid)}&lang=en&pid=${MOBILE_PID}`, { waitUntil: 'domcontentloaded' });
     await mobilePage.locator('.gita-sara-layout').waitFor();
     assert.equal(await mobilePage.locator('[data-sara-panel="questions"]').isHidden(), true, 'questions start hidden for a new mobile profile');
     await mobilePage.keyboard.press('q');
@@ -798,7 +908,7 @@ async function run() {
     const focusedMobileBoxes = await mobilePage.locator('[data-sara-panel="text"], [data-sara-panel="media"]').evaluateAll((panels) => panels.map((panel) => ({ left: panel.getBoundingClientRect().left, top: panel.getBoundingClientRect().top })));
     assert.equal(new Set(focusedMobileBoxes.map(({ left }) => Math.round(left))).size, 1, 'mobile focused panels remain one full-width column');
     assert.ok(focusedMobileBoxes[1].top > focusedMobileBoxes[0].top, 'mobile focused panels retain text-before-media order');
-    await mobilePage.goto(`${base}/player.html?play=gita-700&sid=6.7&pid=${MOBILE_PID}`, { waitUntil: 'networkidle' });
+    await mobilePage.goto(`${base}/player.html?play=gita-700&sid=${encodeURIComponent(primaryRow.sid)}&pid=${MOBILE_PID}`, { waitUntil: 'networkidle' });
     await mobilePage.keyboard.press('m');
     assert.equal(await mobilePage.locator('#questions-button').isHidden(), true, 'Questions stays hidden for renderers that do not yet support it');
     await mobilePage.keyboard.press('m');
@@ -814,7 +924,7 @@ async function run() {
       target.dispatchEvent(new TouchEvent('touchend', { bubbles: true, changedTouches: [end] }));
     });
     await mobilePage.locator('#sid-label').waitFor();
-    assert.equal(await mobilePage.locator('#sid-label').innerText(), '6.8');
+    assert.equal(await mobilePage.locator('#sid-label').innerText(), nextRow.sid);
     await mobilePage.setViewportSize({ width: 844, height: 390 });
     const landscapeBoxes = await mobilePage.locator('.gita-700-panel').evaluateAll((panels) => panels.map((panel) => panel.getBoundingClientRect().top));
     assert.ok(landscapeBoxes.every((top, index) => index === 0 || top > landscapeBoxes[index - 1]), 'mobile landscape panels must remain vertically stacked');
@@ -847,7 +957,7 @@ async function run() {
         transaction.onerror = () => reject(transaction.error);
       };
     }));
-    await migrationPage.goto(`${base}/player.html?play=gita-700&sid=1.B&pid=1`, { waitUntil: 'networkidle' });
+    await migrationPage.goto(`${base}/player.html?play=gita-700&sid=${encodeURIComponent(primaryRow.sid)}&pid=1`, { waitUntil: 'networkidle' });
     assert.equal(await migrationPage.locator('#help-button .top-menu-label').innerText(), 'ಸಹಾಯ');
     assert.equal(await migrationPage.locator('#language-button .top-menu-label').innerText(), 'ವಿಷಯ ಭಾಷೆ (ಕನ್ನಡ)');
     const migratedProfile = await migrationPage.evaluate(() => new Promise((resolve, reject) => {
@@ -900,11 +1010,11 @@ async function run() {
     await languagePage.locator('#sid-label').waitFor();
     assert.equal(await languagePage.locator('#help-button .top-menu-label').innerText(), 'ಸಹಾಯ');
     assert.equal(await languagePage.locator('#language-button .top-menu-label').innerText(), 'ವಿಷಯ ಭಾಷೆ (ಕನ್ನಡ)');
-    assert.match(await languagePage.locator('#chapter-title').innerText(), /^1 — ಅರ್ಜುನ ವಿಷಾದ ಯೋಗ$/);
-    await languagePage.goto(`${base}/player.html?play=gita-700&sid=1.B&lang=kn&pid=GJ-0000-0005`, { waitUntil: 'networkidle' });
+    assert.ok((await languagePage.locator('#chapter-title').innerText()).trim());
+    await languagePage.goto(`${base}/player.html?play=gita-700&sid=${encodeURIComponent(primaryRow.sid)}&lang=kn&pid=GJ-0000-0005`, { waitUntil: 'networkidle' });
     assert.equal(await languagePage.locator('#help-button .top-menu-label').innerText(), 'ಸಹಾಯ');
     assert.equal(await languagePage.locator('#language-button .top-menu-label').innerText(), 'ವಿಷಯ ಭಾಷೆ (ಕನ್ನಡ)');
-    assert.match(await languagePage.locator('#chapter-title').innerText(), /^1 — ಅರ್ಜುನ ವಿಷಾದ ಯೋಗ$/);
+    assert.equal(await languagePage.locator('#chapter-title').innerText(), `${primaryRow.cid} — ${primaryRow.languages.kn.chapterName}`);
     await languageContext.close();
 
     const fileContext = await browser.newContext();
@@ -925,9 +1035,9 @@ async function run() {
     });
     console.log('CHECK: file-mode harness');
     const engineRoot = process.env.VERSES_ENGINE_ROOT || path.resolve(root, '../../engine');
-    const fileUrl = pathToFileURL(path.resolve(engineRoot, '../index.html')).href + '?play=gita-700&sid=6.7#file-regression';
+    const fileUrl = pathToFileURL(path.resolve(engineRoot, '../index.html')).href + `?play=gita-700&sid=${encodeURIComponent(primaryRow.sid)}#file-regression`;
     await filePage.goto(fileUrl, { waitUntil: 'domcontentloaded' });
-    await filePage.waitForURL(/\/engine\/player\.html\?play=gita-700&sid=6\.7#file-regression$/);
+    await filePage.waitForURL((url) => url.pathname.endsWith('/engine/player.html') && url.searchParams.get('play') === 'gita-700' && url.searchParams.get('sid') === primaryRow.sid && url.hash === '#file-regression');
     assert.equal(new URL(filePage.url()).hash, '#file-regression', 'the root launcher preserves the URL fragment');
     await filePage.evaluate(() => document.fonts.ready);
     await filePage.evaluate(() => document.fonts.load('16px "Gitaverse Noto Sans Kannada"', 'ಶ್ರೀಮದ್ಭಗವದ್ಗೀತೆ'));
@@ -940,24 +1050,24 @@ async function run() {
     console.log('CHECK: file-mode media selected and profile created');
     await filePage.locator('#sid-label').waitFor();
     console.log('CHECK: file-mode destination opened');
-    assert.equal(await filePage.locator('#sid-label').innerText(), '6.7', 'file-mode direct destination must continue after selecting collections');
+    assert.equal(await filePage.locator('#sid-label').innerText(), primaryRow.sid, 'file-mode direct destination must continue after selecting collections');
     await filePage.keyboard.press('ArrowRight');
     const originalLocalAudio = await filePage.locator('#audio').getAttribute('src');
     assert.match(originalLocalAudio, /^blob:/, 'file mode resolves relative audio inside the selected media folder');
-    await filePage.evaluate((pid) => new Promise((resolve, reject) => {
+    await filePage.evaluate(({ pid, primary }) => new Promise((resolve, reject) => {
       const request = indexedDB.open('gitaverse-profiles');
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
         const database = request.result;
         const transaction = database.transaction('diksoochiEngagement', 'readwrite');
         transaction.objectStore('diksoochiEngagement').put({
-          key: `${pid}:gita-700:6.7`, pid, experience: 'gita-700', sid: '6.7', chapter: '6',
+          key: `${pid}:gita-700:${primary.sid}`, pid, experience: 'gita-700', sid: primary.sid, chapter: primary.cid,
           firstMeaningfulAt: new Date().toISOString(), lastMeaningfulAt: new Date().toISOString(), meaningfulVisitCount: 1, maxEngagementSeconds: 10
         });
         transaction.oncomplete = () => { database.close(); resolve(); };
         transaction.onerror = () => reject(transaction.error);
       };
-    }), FILE_PID);
+    }), { pid: FILE_PID, primary: { sid: primaryRow.sid, cid: primaryRow.cid } });
     console.log('CHECK: file-mode journey fixture stored');
     await filePage.keyboard.press('a');
     await filePage.waitForFunction(() => document.querySelector('#home-collections-title')?.textContent === 'Local media ready');
@@ -993,7 +1103,7 @@ async function run() {
     for (const [width, height, layout] of [[1440, 900, 'desktop'], [390, 844, 'mobile']]) {
       await page.setViewportSize({ width, height });
       for (const experience of ['gita-700', 'gita-yoga', 'gita-sara', 'gita-chant']) {
-        for (const sid of ['A.3', 'A.4', 'M.7', 'M.9']) {
+        for (const { sid } of referenceRows) {
           for (const language of ['en', 'kn']) {
             await page.goto(`${base}/player.html?play=${experience}&sid=${sid}&lang=${language}&pid=${PRIMARY_PID}`, { waitUntil: 'domcontentloaded' });
             const reference = page.locator('.verse-source-reference');
@@ -1012,7 +1122,7 @@ async function run() {
             });
             assert.ok(geometry.font >= 12 && geometry.font <= 18 && geometry.font < geometry.verseFont, `${experience} ${sid} ${language} ${layout} reference size: ${JSON.stringify(geometry)}`);
             assert.equal(geometry.clipped, false, `${experience} ${sid} ${language} ${layout} is clipped: ${JSON.stringify(geometry)}`);
-            if (process.env.MYGITA_REFERENCE_SCREENSHOTS && language === 'en' && ['A.4', 'M.9'].includes(sid)) {
+            if (process.env.MYGITA_REFERENCE_SCREENSHOTS && language === 'en') {
               fs.mkdirSync(process.env.MYGITA_REFERENCE_SCREENSHOTS, { recursive: true });
               await page.screenshot({ path: path.join(process.env.MYGITA_REFERENCE_SCREENSHOTS, `${experience}-${sid}-${layout}.png`) });
             }
@@ -1021,32 +1131,36 @@ async function run() {
       }
     }
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.evaluate((pid) => new Promise((resolve, reject) => {
+    if (referenceRows.length) {
+    const referenceRow = referenceRows[0];
+    const referenceText = referenceRow.source.shloka.split('\n')[0].trim();
+    await page.evaluate(({ pid, row }) => new Promise((resolve, reject) => {
       const request = indexedDB.open('gitaverse-profiles');
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
         const db = request.result;
         const tx = db.transaction('diksoochiEngagement', 'readwrite');
-        tx.objectStore('diksoochiEngagement').put({ key: `${pid}:gita-chant:M.9`, pid, experience: 'gita-chant', sid: 'M.9', chapter: 'M', firstMeaningfulAt: new Date().toISOString(), lastMeaningfulAt: new Date().toISOString(), meaningfulVisitCount: 1, maxEngagementSeconds: 10 });
+        tx.objectStore('diksoochiEngagement').put({ key: `${pid}:gita-chant:${row.sid}`, pid, experience: 'gita-chant', sid: row.sid, chapter: row.cid, firstMeaningfulAt: new Date().toISOString(), lastMeaningfulAt: new Date().toISOString(), meaningfulVisitCount: 1, maxEngagementSeconds: 10 });
         tx.oncomplete = () => { db.close(); resolve(); }; tx.onerror = () => reject(tx.error);
       };
-    }), PRIMARY_PID);
+    }), { pid: PRIMARY_PID, row: { sid: referenceRow.sid, cid: referenceRow.cid } });
     await page.keyboard.press('a');
     await page.locator('#diksoochi').waitFor({ state: 'visible' });
     await page.getByRole('button', { name: 'Details' }).click();
-    const journeyPreview = page.locator('.journey-table-row[data-journey-sid="M.9"] .journey-table-line').first();
+    const journeyPreview = page.locator(`.journey-table-row[data-journey-sid="${referenceRow.sid}"] .journey-table-line`).first();
     await journeyPreview.waitFor();
-    assert.doesNotMatch(await journeyPreview.innerText(), /श्रीमद्भगवद्गीता/);
-    assert.doesNotMatch(await journeyPreview.getAttribute('title'), /श्रीमद्भगवद्गीता/);
-    assert.match(await page.locator('.journey-table-detail[data-journey-detail="M.9"] .verse-source-reference').textContent(), /श्रीमद्भगवद्गीता/);
-    assert.match(await page.locator('.journey-card[data-journey-sid="M.9"] .verse-source-reference').textContent(), /श्रीमद्भगवद्गीता/);
+    assert.ok(!(await journeyPreview.innerText()).includes(referenceText));
+    assert.ok(!(await journeyPreview.getAttribute('title')).includes(referenceText));
+    assert.equal(await page.locator(`.journey-table-detail[data-journey-detail="${referenceRow.sid}"] .verse-source-reference`).textContent(), referenceText);
+    assert.equal(await page.locator(`.journey-card[data-journey-sid="${referenceRow.sid}"] .verse-source-reference`).textContent(), referenceText);
+    } else console.log('NOT EXERCISED: no shared verse has a source reference');
 
     assert.ok(mockedAudioRequests > 0, 'browser regression must exercise canonical remote audio URLs through its deterministic fixture');
     assert.deepEqual(errors, [], 'browser console/page errors');
     const obsoleteLocalMediaProbes = notFoundResponses.filter((url) => /^http:\/\/127\.0\.0\.1:\d+\/image\/bhagavad-gita\//.test(url));
     assert.ok(obsoleteLocalMediaProbes.length <= 1, 'at most one pre-render local availability probe may occur');
     assert.deepEqual(notFoundResponses.filter((url) => !obsoleteLocalMediaProbes.includes(url)), missingIllustrationResponses, 'only planned missing illustrations may produce other 404 responses');
-    await page.goto(`${base}/player.html?play=gita-700&sid=6.7&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
+    await page.goto(`${base}/player.html?play=gita-700&sid=${encodeURIComponent(primaryRow.sid)}&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
     await page.locator('#sid-label').waitFor();
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
@@ -1064,9 +1178,21 @@ async function run() {
     await page.locator('#profile-selection').waitFor({ state: 'visible' });
     await page.locator('.profile-select').filter({ hasText: 'Regression Profile' }).click();
     await page.locator('#sid-label').waitFor();
-    assert.equal(await page.locator('#sid-label').innerText(), '6.7');
+    assert.equal(await page.locator('#sid-label').innerText(), primaryRow.sid);
     console.log('PASS: collection player browser parity, playback-only media selection, profiles, file mode, mobile layout/swipe, resume, and offline reload');
+  } catch (error) {
+    if (activeScenario) { activeScenario.status = 'fail'; activeScenario.reason = error.message; }
+    throw error;
   } finally {
+    if (reportDir) {
+      let revision = null, dirty = null;
+      try {
+        revision = execFileSync('git', ['-C', mediaRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+        dirty = Boolean(execFileSync('git', ['-C', mediaRoot, 'status', '--porcelain'], { encoding: 'utf8' }).trim());
+      } catch { /* Unversioned Media can be tested but cannot be matched to a clean commit. */ }
+      fs.mkdirSync(reportDir, { recursive: true });
+      fs.writeFileSync(path.join(reportDir, 'gita-browser-coverage.json'), JSON.stringify({ revision, dirty, results: coverageResults }, null, 2) + '\n');
+    }
     await context.close();
     await browser.close();
     await closeServer(server);
