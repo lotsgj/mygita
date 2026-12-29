@@ -51,6 +51,9 @@ const server = http.createServer((req, res) => {
       if (relative === 'book/bhagavad-gita/manifest.json') {
         const manifest = JSON.parse(fs.readFileSync(path.join(mediaRoot, relative), 'utf8'));
         const experience = manifest.experiences.find((entry) => entry.id === 'gita-sara');
+        delete experience.navigation;
+        experience.files = experience.files.filter((file) => !Object.hasOwn(files, file));
+        manifest.files = manifest.files.filter((entry) => !Object.hasOwn(files, entry.path));
         if (includeNavigation) {
           experience.navigation = { views: `${prefix}views.csv`, view_names: { en: `${prefix}views_en.csv` }, groups: `${prefix}groups.csv`, group_names: { en: `${prefix}groups_en.csv` } };
           for (const file of Object.keys(files)) manifest.files.push({ path: file, hash: 'a'.repeat(64) });
