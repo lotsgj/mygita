@@ -203,3 +203,7 @@ CI follow-up: the navigation browser fixture replaces matching manifest entries 
 Changed: discover configured product/book cases and test examples from actual Media; report browser outcomes, unexercised scenarios and Media revision locally and in CI. Media publication does not trigger MyGita CI or a release; no Kit change.
 Tests: full `pnpm run test:regression` passed against clean Media `979ad1f2c47c3113a953cc66ead5340b908fdaab`; final Gita and report-classification checks passed again. Coverage is in ignored `test-results/media-coverage.md`; no deployment or push performed.
 
+## 2026-12-29 · Codex · fix · CI Media root normalization
+Changed: browser harnesses normalize `MYGITA_MEDIA_ROOT` before containment checks; a unit test covers CI-style `..`, relative and default paths.
+Tests: full `pnpm run test:regression` passed with `MYGITA_MEDIA_ROOT="$PWD/../media"` against clean Media `979ad1f2c47c3113a953cc66ead5340b908fdaab`, including the platform browser check that failed in Actions run `52494518091`.
+

@@ -4,9 +4,10 @@ const http = require('node:http');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { chromium } = require('playwright');
+const { resolveMediaRoot } = require('./media-root.cjs');
 
 const appRoot = path.resolve(__dirname, '../../../dist/mygita');
-const mediaRoot = process.env.MYGITA_MEDIA_ROOT || path.resolve(__dirname, '../../../../media');
+const mediaRoot = resolveMediaRoot(process.env.MYGITA_MEDIA_ROOT, path.resolve(__dirname, '../../../../media'));
 let prefix, files;
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.csv': 'text/csv', '.json': 'application/json', '.svg': 'image/svg+xml', '.ttf': 'font/ttf', '.webmanifest': 'application/manifest+json' };
 const server = http.createServer((req, res) => {

@@ -4,10 +4,11 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { execFileSync } = require('node:child_process');
 const { chromium } = require('playwright');
+const { resolveMediaRoot } = require('../../../../engine/tests/browser/media-root.cjs');
 
 const productRoot = path.resolve(__dirname, '../..');
 const engineRoot = process.env.VERSES_ENGINE_ROOT || path.resolve(productRoot, '../../engine');
-const mediaRoot = process.env.MYGITA_MEDIA_ROOT || path.resolve(productRoot, '../../../media');
+const mediaRoot = resolveMediaRoot(process.env.MYGITA_MEDIA_ROOT, path.resolve(productRoot, '../../../media'));
 const chromePath = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const forbiddenIndicMarks = /[\u0900-\u097f\u1cd0-\u1cff\ua8e0-\ua8ff]/u;
 const latinSvaraMarks = /[\u030d\u030e\u0331]/u;

@@ -4,7 +4,18 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { discoverExperiences } from '../../scripts/regression-index.mjs';
+const { resolveMediaRoot } = createRequire(import.meta.url)('../browser/media-root.cjs');
+
+test('browser Media roots normalize CI-style and relative paths', () => {
+  const configured = '/home/runner/work/mygita/mygita/../media';
+  const root = resolveMediaRoot(configured, '/unused');
+  assert.equal(root, '/home/runner/work/mygita/media');
+  assert.ok(path.resolve(root, 'catalog.json').startsWith(root + path.sep));
+  assert.equal(resolveMediaRoot('../media', '/unused'), path.resolve('../media'));
+  assert.equal(resolveMediaRoot('', '/tmp/media/../media'), '/tmp/media');
+});
 
 test('discovers each enabled product, experience and declared book', async () => {
   const files = new Map([

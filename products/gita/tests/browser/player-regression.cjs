@@ -5,10 +5,11 @@ const path = require('node:path');
 const { pathToFileURL, fileURLToPath } = require('node:url');
 const { execFileSync } = require('node:child_process');
 const { chromium } = require('playwright');
+const { resolveMediaRoot } = require('../../../../engine/tests/browser/media-root.cjs');
 
 const root = path.resolve(__dirname, '../..');
 const productsRoot = path.resolve(root, '..');
-const mediaRoot = process.env.MYGITA_MEDIA_ROOT || path.resolve(root, '../../../media');
+const mediaRoot = resolveMediaRoot(process.env.MYGITA_MEDIA_ROOT, path.resolve(root, '../../../media'));
 const dist = path.resolve(root, '../../dist/mygita');
 const chromePath = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PRIMARY_PID = 'GJ-0000-0001';
