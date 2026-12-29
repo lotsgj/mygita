@@ -194,7 +194,7 @@ Tests: delayed-navigation, SID preservation, saved view, fallback, desktop/mobil
 
 ## 2026-12-29 · Codex · fix · MyGita social preview
 Changed: use the reviewed 1200 × 630 Krishna illustration and configured title, description and image alternative text for MyGita's sharing metadata.
-Tests: built platform metadata and exact image dimensions verified locally; deployment pending.
+Tests: built platform metadata and exact image dimensions verified locally; Actions run `52470555954` passed and deployed, and the live image and Open Graph metadata were verified.
 CI follow-up: Media now supplies a D.1 illustration, so the browser regression checks it and selects a currently unillustrated verse for the fallback test instead of assuming D.1 is empty.
 CI follow-up: the GA privacy test excludes the initialization Date from its profile-ID search; timestamps can coincidentally contain the digits `99`, while configuration and event payloads remain checked.
 CI follow-up: the navigation browser fixture replaces matching manifest entries because published Media now has navigation files with those same paths.
