@@ -447,6 +447,16 @@ async function run() {
     assert.equal(await page.locator('[data-text-action="toggle-all"]').isHidden(), false);
     assert.match(await page.locator('[data-role="question-stage"]').innerText(), /^1\.\s+Who is Dhritarastra\?/);
     await page.goto(`${base}/player.html?play=gita-sara&sid=D.1&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => document.documentElement.dataset.contentHydrating === 'false');
+    assert.equal(new URL(await page.locator('.gita-sara-media-image').getAttribute('src')).pathname, '/image/bhagavad-gita/gita-sara/illustration/D.1-1.webp');
+    assert.equal(await page.locator('#play-button').isDisabled(), true, 'Dhyana remains usable without Swami Brahmananda audio');
+
+    const saraPath = path.join(mediaRoot, 'book/bhagavad-gita/experience/gita-sara');
+    const mediaSids = new Set(fs.readFileSync(path.join(saraPath, 'media.csv'), 'utf8').trim().split(/\r?\n/).slice(1).map((row) => row.split('#')[2]));
+    const questionSids = new Set(fs.readFileSync(path.join(saraPath, 'contemplations.csv'), 'utf8').trim().split(/\r?\n/).slice(1).map((row) => row.split('#')[2]));
+    const fallbackSid = fs.readFileSync(path.join(saraPath, 'sequence.csv'), 'utf8').trim().split(/\r?\n/).slice(1).map((row) => row.split('#')[3]).find((sid) => !mediaSids.has(sid) && !questionSids.has(sid));
+    assert.ok(fallbackSid, 'the current Gita Sara sequence must include a verse with fallback media and questions');
+    await page.goto(`${base}/player.html?play=gita-sara&sid=${encodeURIComponent(fallbackSid)}&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => document.querySelector('.gita-sara-media-image')?.getAttribute('src')?.includes('/gita-sara/default/'));
     assert.equal(new URL(await page.locator('.gita-sara-media-image').getAttribute('src')).pathname, '/image/bhagavad-gita/gita-sara/default/transformation-cycle-clean.webp');
     assert.equal(await page.locator('.gita-sara-media-image').getAttribute('alt'), 'TRUTH. REALISE. USE.');
@@ -454,7 +464,6 @@ async function run() {
     assert.match(await page.locator('[data-role="question-stage"]').innerText(), /^1\.\s+What is Truth/);
     assert.equal(await page.locator('[data-text-action="toggle-all"]').isHidden(), true, 'one question must remain in single-question mode');
     assert.equal(await page.locator('[data-media-action="next"]').isHidden(), true, 'single fallback media needs no navigation');
-    assert.equal(await page.locator('#play-button').isDisabled(), true, 'Dhyana remains usable without Swami Brahmananda audio');
 
     await page.keyboard.press('a');
     await page.locator('#gita-700-link').waitFor({ state: 'visible' });

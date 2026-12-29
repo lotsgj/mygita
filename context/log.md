@@ -195,4 +195,5 @@ Tests: delayed-navigation, SID preservation, saved view, fallback, desktop/mobil
 ## 2026-12-29 · Codex · fix · MyGita social preview
 Changed: use the reviewed 1200 × 630 Krishna illustration and configured title, description and image alternative text for MyGita's sharing metadata.
 Tests: built platform metadata and exact image dimensions verified locally; deployment pending.
+CI follow-up: Media now supplies a D.1 illustration, so the browser regression checks it and selects a currently unillustrated verse for the fallback test instead of assuming D.1 is empty.
 
