@@ -207,7 +207,10 @@ test('Google Analytics receives only the shared privacy-safe projection', () => 
   assert.equal('gender_group' in navigation[2], false);
   assert.equal(JSON.stringify(calls).includes('must-not-be-sent'), false);
   assert.equal(JSON.stringify(calls).includes('Private'), false);
-  assert.equal(JSON.stringify(calls).includes('99'), false);
+  // The initialization Date can contain these digits in its milliseconds.
+  // Profile IDs must be absent from the configuration and event payloads.
+  calls.push(['js', new Date('2026-01-01T00:00:00.099Z')]);
+  assert.equal(JSON.stringify(calls.filter((call) => call[0] !== 'js')).includes('99'), false);
 });
 
 test('Google Analytics configures only the supplied analytics PID as its user identity', () => {
