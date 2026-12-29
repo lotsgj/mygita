@@ -46,7 +46,13 @@ test('generated platform metadata references Bhagavad Gita-owned assets', async 
     readFile(path.join(dist, 'manifest.webmanifest'), 'utf8').then(JSON.parse)
   ]);
   assert.match(html, /assets\/branding\/krishna-flute\.svg/);
-  assert.match(html, /assets\/social\/gitaverse-preview\.png/);
+  assert.match(html, /<meta property="og:title" content="Discover and use wisdom of Gita for a happy-healthy-peaceful life">/);
+  assert.match(html, /<meta name="twitter:title" content="Discover and use wisdom of Gita for a happy-healthy-peaceful life">/);
+  assert.match(html, /<meta property="og:description" content="Chant, explore and reflect on the Bhagavad Gita with MyGita\.">/);
+  assert.match(html, /<meta property="og:image" content="https:\/\/mygita\.gitajyoti\.org\/products\/gita\/assets\/social\/mygita-preview-v2\.png">/);
+  const image = await readFile(path.join(dist, 'products/gita/assets/social/mygita-preview-v2.png'));
+  assert.equal(image.readUInt32BE(16), 1200);
+  assert.equal(image.readUInt32BE(20), 630);
   assert.match(html, /css\/theme\.css/);
   assert.deepEqual(manifest.icons.map((icon) => icon.src), [
     'products/gita/assets/icons/icon-192.png',

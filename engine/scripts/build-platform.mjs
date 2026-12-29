@@ -110,6 +110,11 @@ for (const filename of ['app.json', 'collection.csv', 'collection_en.csv', 'coll
 
 const initial = builtProducts.find((product) => product.id === workspace.app.defaultProduct) || builtProducts[0];
 const platformBranding = builtApp.branding || {};
+const escapeSocialAttribute = (value) => String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+const socialTitle = escapeSocialAttribute(platformBranding.socialTitle || workspace.app.name);
+const socialDescription = escapeSocialAttribute(platformBranding.socialDescription || workspace.app.description);
+const socialImage = escapeSocialAttribute(new URL(platformBranding.socialImage, workspace.app.canonicalUrl).href);
+const socialImageAlt = escapeSocialAttribute(platformBranding.socialImageAlt || workspace.app.name);
 if ((await stat(path.join(productsRoot, 'gita', 'assets')).catch(() => null))?.isDirectory()) {
   await copyDirectory(path.join(productsRoot, 'gita', 'assets'), path.join(output, 'assets'), (relative) => !relative.endsWith('.DS_Store'));
 }
@@ -122,6 +127,13 @@ html = html
   .replace('<title>Verses</title>', `<title>${workspace.app.name}</title>`)
   .replaceAll('Gitaverse', workspace.app.name)
   .replaceAll('https://gitaverse.gitajyoti.org/', workspace.app.canonicalUrl)
+  .replace(/(<meta property="og:title" content=")[^"]*(">)/, `$1${socialTitle}$2`)
+  .replace(/(<meta name="twitter:title" content=")[^"]*(">)/, `$1${socialTitle}$2`)
+  .replace(/(<meta property="og:description" content=")[^"]*(">)/, `$1${socialDescription}$2`)
+  .replace(/(<meta name="twitter:description" content=")[^"]*(">)/, `$1${socialDescription}$2`)
+  .replace(/(<meta property="og:image" content=")[^"]*(">)/, `$1${socialImage}$2`)
+  .replace(/(<meta name="twitter:image" content=")[^"]*(">)/, `$1${socialImage}$2`)
+  .replace(/(<meta property="og:image:alt" content=")[^"]*(">)/, `$1${socialImageAlt}$2`)
   .replace('<link rel="icon" href="" sizes="192x192" data-brand-icon>', `<link rel="icon" href="${platformBranding.icon192 || ''}" sizes="192x192" data-brand-icon>`)
   .replace('<link rel="apple-touch-icon" href="" data-brand-apple-icon>', `<link rel="apple-touch-icon" href="${platformBranding.appleTouchIcon || ''}" data-brand-apple-icon>`)
   .replace('</head>', `${platformStyles}\n</head>`)
