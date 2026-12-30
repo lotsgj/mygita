@@ -146,3 +146,122 @@ test('non-default local mount produces a clear folder error', async () => {
   await source.loadCatalog();
   await assert.rejects(source.readText('book/bhagavad-gita/manifest.json'), /requires local folder "media2"/);
 });
+
+test('fresh catalog verification rejects failed, invalid and incompatible responses', async () => {
+  const { verifyFreshCompatibleCatalog } = await import('../../js/media-source.js');
+  let value = catalog;
+  const fetchImpl = async (url, options) => {
+    assert.equal(new URL(url).searchParams.get('mgfresh'), '1');
+    assert.equal(options.cache, 'no-store');
+    return { ok: true, async json() { return value; } };
+  };
+  assert.equal(await verifyFreshCompatibleCatalog({ rootUrl: 'https://media.example/', fetchImpl }), true);
+  value = { ...catalog, minimum_kit_version: '4.99999999-999999' };
+  await assert.rejects(verifyFreshCompatibleCatalog({ rootUrl: 'https://media.example/', fetchImpl }), { code: 'KIT_UPDATE_REQUIRED' });
+  value = {};
+  await assert.rejects(verifyFreshCompatibleCatalog({ rootUrl: 'https://media.example/', fetchImpl }));
+  await assert.rejects(verifyFreshCompatibleCatalog({ rootUrl: 'https://media.example/', fetchImpl: async () => { throw new Error('offline'); } }));
+});
+
+test('product registry changes are staged without loading book manifests or inventories', async () => {
+  const { createHash } = await import('node:crypto');
+  const bytes = (text) => createHash('sha256').update(text).digest('hex');
+  const path = 'registry/products_en.csv';
+  const one = 'product_id#name#short_name#description\ngita#One##\n';
+  const two = 'product_id#name#short_name#description\ngita#Two##\n';
+  const old = structuredClone(catalog); const fresh = structuredClone(catalog);
+  old.mounts.push({ mount_id: 'registry', prefix: 'registry/', remote: 'https://media.example/', local: 'media', inventories: [{ id: 'r', path: 'files.json', hash: 'd'.repeat(64) }] });
+  fresh.mounts = structuredClone(old.mounts);
+  old.product_config = { schema_version: 1, product_names: { en: { path, hash: bytes(one) } } };
+  fresh.product_config = { schema_version: 1, product_names: { en: { path, hash: bytes(two) } } };
+  let count = 0; const requested = [];
+  const source = new RemoteMediaSource({ rootUrl: 'https://catalog.example/', validateProductConfiguration: async ({ files }) => {
+    assert.equal(files.get(path), two);
+    return { blocking: [], warnings: [] };
+  }, fetchImpl: async (url) => {
+    const parsed = new URL(url); requested.push(parsed.pathname);
+    if (parsed.pathname === '/catalog.json') return { ok: true, text: async () => JSON.stringify(++count === 1 ? old : fresh) };
+    if (parsed.pathname === `/${path}`) return { ok: true, text: async () => two };
+    assert.fail(`Unexpected request ${parsed.pathname}`);
+  } });
+  await source.loadCatalog();
+  const result = await source.checkForUpdates([]);
+  assert.equal(result.changed, true);
+  assert.equal(result.productConfigurationChanged, true);
+  assert.equal(source.catalog.product_config.product_names.en.hash, bytes(one));
+  assert.ok(source.applyPendingUpdate());
+  assert.equal(source.catalog.product_config.product_names.en.hash, bytes(two));
+  assert.ok(!requested.some((value) => value.endsWith('manifest.json') || value.endsWith('files.json')));
+});
+
+test('invalid product metadata never replaces the active catalog', async () => {
+  const old = structuredClone(catalog); const fresh = structuredClone(catalog);
+  old.mounts.push({ mount_id: 'registry', prefix: 'registry/', remote: 'https://media.example/', local: 'media', inventories: [{ id: 'r', path: 'files.json', hash: 'd'.repeat(64) }] });
+  fresh.mounts = structuredClone(old.mounts);
+  fresh.product_config = { schema_version: 1, product_names: { en: { path: 'registry/names.csv', hash: 'a'.repeat(64) } } };
+  let count = 0;
+  const source = new RemoteMediaSource({ rootUrl: 'https://catalog.example/', validateProductConfiguration: async () => ({ blocking: [], warnings: [] }), fetchImpl: async (url) => {
+    const parsed = new URL(url);
+    if (parsed.pathname === '/catalog.json') return { ok: true, text: async () => JSON.stringify(++count === 1 ? old : fresh) };
+    return { ok: true, text: async () => 'corrupt' };
+  } });
+  await source.loadCatalog();
+  source.pendingUpdate = { catalog: old, books: new Map() };
+  const result = await source.checkForUpdates([]);
+  assert.equal(result.changed, false);
+  assert.equal(result.diagnostics[0].code, 'hash_mismatch');
+  assert.equal(source.pendingUpdate, null);
+  assert.equal(source.catalog.product_config, undefined);
+});
+
+test('file-mode product configuration validates root files without a manifest', async () => {
+  const { createHash } = await import('node:crypto');
+  const entries = {
+    products: ['registry/products.csv', 'product_id#enabled#order#source_language#default_content_language#content_languages#default_book_id#default_experience_id#journey_book_id#journey_experience_id\ngita#true#1#sa#en#sa,en#bhagavad-gita#chant#bhagavad-gita#chant\n'],
+    product_books: ['registry/product-books.csv', 'product_id#book_id#enabled#order\ngita#bhagavad-gita#true#1\n'],
+    book_experiences: ['registry/book-experiences.csv', 'book_id#experience_id#template_id#enabled#order\nbhagavad-gita#chant#player-4#true#1\n'],
+    product_names: ['registry/products_en.csv', 'product_id#name#short_name#description\ngita#Gita##\n'],
+    book_names: ['registry/books_en.csv', 'book_id#name#short_name#description\nbhagavad-gita#Gita##\n'],
+    experience_names: ['registry/experiences_en.csv', 'book_id#experience_id#name#kicker#note#description#features\nbhagavad-gita#chant#Chant####\n']
+  };
+  const root = structuredClone(catalog); root.mounts.push({ mount_id: 'registry', prefix: 'registry/', remote: 'https://media.example/', local: 'media', inventories: [{ id: 'r', path: 'files.json', hash: 'd'.repeat(64) }] });
+  root.product_config = { schema_version: 1 };
+  const files = [];
+  for (const [key, [path, text]] of Object.entries(entries)) {
+    const reference = { path, hash: createHash('sha256').update(text).digest('hex') };
+    root.product_config[key] = key.endsWith('_names') ? { en: reference } : reference;
+    files.push({ name: path.split('/').at(-1), webkitRelativePath: `media/${path}`, text: async () => text });
+  }
+  files.push({ name: 'catalog.json', webkitRelativePath: 'media/catalog.json', text: async () => JSON.stringify(root) });
+  const source = new FilesMediaSource({ fileList: files });
+  const snapshot = await source.stageProductConfiguration(await source.loadCatalog());
+  assert.equal(snapshot.files.size, 6);
+  assert.equal(source.books.size, 0);
+});
+
+
+test('invalid product metadata does not block an independent book update', async () => {
+  const old = structuredClone(catalog); const fresh = structuredClone(catalog);
+  old.mounts.push({ mount_id: 'registry', prefix: 'registry/', remote: 'https://media.example/', local: 'media', inventories: [{ id: 'r', path: 'files.json', hash: 'd'.repeat(64) }] });
+  fresh.mounts = structuredClone(old.mounts);
+  old.product_config = { schema_version: 1, product_names: { en: { path: 'registry/names.csv', hash: 'b'.repeat(64) } } };
+  fresh.product_config = { schema_version: 1, product_names: { en: { path: 'registry/names.csv', hash: 'a'.repeat(64) } } };
+  fresh.books[0].manifest_hash = 'e'.repeat(64);
+  let catalogReads = 0;
+  const source = new RemoteMediaSource({ rootUrl: 'https://catalog.example/', validateProductConfiguration: async () => ({ blocking: [], warnings: [] }), fetchImpl: async (url) => {
+    const parsed = new URL(url);
+    if (parsed.pathname === '/catalog.json') return { ok: true, text: async () => JSON.stringify(++catalogReads === 1 ? old : fresh) };
+    if (parsed.pathname === '/registry/names.csv') return { ok: true, text: async () => 'corrupt' };
+    if (parsed.pathname === '/book/bhagavad-gita/manifest.json') return { ok: true, text: async () => JSON.stringify(manifest) };
+    throw new Error(`unexpected ${parsed.pathname}`);
+  } });
+  await source.loadBook('bhagavad-gita');
+  const result = await source.checkForUpdates();
+  assert.equal(result.changed, true);
+  assert.deepEqual(result.books, ['bhagavad-gita']);
+  assert.equal(result.diagnostics[0].code, 'hash_mismatch');
+  assert.equal(source.productConfigurationDiagnostic.code, 'hash_mismatch');
+  assert.equal(source.applyPendingUpdate(), true);
+  assert.equal(source.catalog.books[0].manifest_hash, 'e'.repeat(64));
+  assert.equal(source.catalog.product_config.product_names.en.hash, 'b'.repeat(64));
+});

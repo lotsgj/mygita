@@ -13,6 +13,8 @@ import { GoogleAnalyticsAdapter } from '../events/google-analytics-adapter.js';
 import { SentryAdapter } from '../events/sentry-adapter.js';
 import { profileAnalyticsContext } from '../events/profile-analytics.js';
 import { PwaManager } from '../pwa.js';
+import { readStageAProductConfiguration, compareStageAStructure, compareStageAExperienceConfigurations } from '../stage-a-reader.js';
+import { verifyFreshCompatibleCatalog } from '../media-source.js';
 import { AudioPlayer } from './audio-player.js';
 import { configureExperiences, getExperience, availableExperiences } from './renderers/registry.js';
 import { AboutDialog } from '../shared/about-dialog.js';
@@ -137,7 +139,9 @@ const pwa = new PwaManager({
   appVersion,
   namespace: platformId,
   onEvent: (name, details) => emitEvent(name, { details, profile: state.activeProfile }),
-  onInstalled: (version) => versionHistoryStore.recordInstalled(version)
+  onInstalled: (version) => versionHistoryStore.recordInstalled(version),
+  checkRequiredUpdate: () => verifyFreshCompatibleCatalog({ rootUrl: appConfig.media?.remoteRoot, catalogPath: appConfig.media?.catalog }),
+  onRequiredUpdateCleared: () => location.reload()
 });
 const aboutDialog = new AboutDialog({ version: appVersion, translate, historyStore: versionHistoryStore, branding: appConfig.branding || distribution().branding });
 const profileUI = new ProfileUI({
@@ -198,11 +202,54 @@ function syncAnalyticsIdentity(profile) {
   googleAnalyticsAdapter.setProfileIdentity(analyticsPid);
 }
 
+const stageAInspections = new WeakMap();
+function scheduleStageAInspection(bookId = '') {
+  const source = collectionSource.mediaSource;
+  if (!source) return;
+  let inspection = stageAInspections.get(source);
+  if (!inspection) {
+    inspection = { books: new Set(), promise: null };
+    inspection.promise = new Promise((resolve) => requestAnimationFrame(() => setTimeout(async () => {
+      let storage = null; try { storage = globalThis.localStorage; } catch (_) {}
+      const key = `${platformId}-stage-a-config:${source.label}`;
+      try {
+        const result = await readStageAProductConfiguration({ source, storage, cacheKey: key });
+        const parity = result.snapshot ? compareStageAStructure(result.snapshot, products) : [];
+        globalThis.__MYGITA_STAGE_A_DIAGNOSTICS__ = { status: result.status, parity };
+        if (result.error || parity.length) console.warn('Media product configuration diagnostic:', result.error?.message || parity);
+        resolve(result);
+      } catch (error) {
+        if (error?.code === 'KIT_UPDATE_REQUIRED') { pwa.requireUpdate(error.minimumKitVersion); showOnly('required-update'); }
+        else console.warn('Media product configuration unavailable:', error);
+        resolve(null);
+      }
+    }, 0)));
+    stageAInspections.set(source, inspection);
+  }
+  if (!bookId || inspection.books.has(bookId)) return;
+  inspection.books.add(bookId);
+  inspection.promise.then((result) => {
+    if (!result?.snapshot || result.status !== 'fresh') return;
+    requestAnimationFrame(() => setTimeout(async () => {
+      const readAppText = async (product, path) => {
+        if (!product.path || location.protocol === 'file:') return '';
+        const response = await fetch(`products/${product.path}/${path}`, { cache: 'default' });
+        if (!response.ok) throw new Error(`App configuration unavailable: ${path}`);
+        return response.text();
+      };
+      const details = await compareStageAExperienceConfigurations({ snapshot: result.snapshot, products, source, readAppText, bookId });
+      const current = globalThis.__MYGITA_STAGE_A_DIAGNOSTICS__;
+      if (current) { current.parity.push(...details); current.checkedBooks ||= []; current.checkedBooks.push(bookId); }
+      if (details.length) console.warn('Media experience configuration diagnostic:', details);
+    }, 0));
+  });
+}
 function showOnly(id) {
   if (pwa.requiredUpdate) id = 'required-update';
   ['profile-setup', 'profile-selection', 'diksoochi', 'journey-details', 'loading', 'error', 'data-chooser', 'required-update', 'app'].forEach((name) => {
     document.getElementById(name).hidden = name !== id;
   });
+  if (id === 'diksoochi' || id === 'app') scheduleStageAInspection(id === 'app' ? (state.dataset?.contentSource?.bookId || state.collectionId || '') : '');
 }
 
 function visibleView() {
@@ -1983,7 +2030,7 @@ renderExperienceCards();
 renderProductPills();
 bindEvents();
 versionHistoryStore.recordSeen(appVersion).catch(() => {});
-if (pwa.restoreRequiredUpdate()) showOnly('required-update');
+if (pwa.restoreRequiredUpdate()) { showOnly('required-update'); pwa.recheckRequiredUpdate(); }
 pwa.start();
 checkPlayerVersion().then(async (current) => {
   if (!current) return;

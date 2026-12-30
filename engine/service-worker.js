@@ -139,6 +139,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   const isAudio = /\.(mp3|m4a|ogg|wav)$/i.test(url.pathname);
+  if (url.searchParams.get('mgfresh') === '1') { event.respondWith(fetch(request, { cache: 'no-store' })); return; }
   if (url.searchParams.get('mgc') === '1') {
     event.respondWith(catalogResponse(request));
     return;

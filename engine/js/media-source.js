@@ -1,3 +1,4 @@
+import { validateStageARegistries } from './stage-a-registry.js';
 import { manifestFileHash, normalizeMediaCatalog, resolveRemoteMediaUrl, safeMediaPath, selectMediaMount, validateBookManifest } from './media-contract.js';
 import { CONTENT_KIT_V4_VERSION } from './content-kit-v4-version.js';
 
@@ -13,16 +14,67 @@ function parseJson(text, path) {
   try { return JSON.parse(text); } catch (error) { throw new Error(`Media file ${path} is not valid JSON (${error.message}; received ${JSON.stringify(String(text).slice(0, 80))}).`); }
 }
 
+// Bypass the service worker's offline catalog fallback when deciding whether a
+// previously required update may be cleared. A cached catalog is not proof.
+export async function verifyFreshCompatibleCatalog({ rootUrl, catalogPath = 'catalog.json', fetchImpl = globalThis.fetch?.bind(globalThis) } = {}) {
+  const url = new URL(catalogPath, normalizeRootUrl(rootUrl));
+  url.searchParams.set('mgfresh', '1');
+  url.searchParams.set('check', String(Date.now()));
+  const response = await fetchImpl(url.href, { cache: 'no-store' });
+  if (!response?.ok) throw new Error('Unable to check the current media catalog.');
+  normalizeMediaCatalog(await response.json(), { catalogRoot: normalizeRootUrl(rootUrl) });
+  return true;
+}
+
+async function stageProductConfigurationSnapshot(catalog, readText, validate) {
+    if (!catalog.product_config) return null;
+    if (typeof validate !== 'function') throw Object.assign(new Error('Product configuration validation is unavailable.'), { code: 'PRODUCT_CONFIG_VALIDATION_UNAVAILABLE' });
+    const references = [];
+    const visit = (value) => {
+      if (!value || typeof value !== 'object') return;
+      if (Object.hasOwn(value, 'path') || Object.hasOwn(value, 'hash')) { references.push(value); return; }
+      for (const nested of Object.values(value)) visit(nested);
+    };
+    visit(catalog.product_config);
+    const files = new Map();
+    for (const reference of references) {
+      const path = safeMediaPath(reference.path);
+      if (!/^[a-f0-9]{64}$/.test(String(reference.hash || ''))) throw new Error(`Invalid product configuration hash for ${path}.`);
+      const text = await readText(path, reference.hash);
+      if (!globalThis.crypto?.subtle) throw new Error('SHA-256 is unavailable for product configuration.');
+      const bytes = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+      const hash = Array.from(new Uint8Array(bytes), (value) => value.toString(16).padStart(2, '0')).join('');
+      if (hash !== reference.hash) throw Object.assign(new Error(`Product configuration hash mismatch for ${path}.`), { code: 'hash_mismatch', path });
+      if (files.has(path) && files.get(path) !== text) throw new Error(`Conflicting product configuration references for ${path}.`);
+      files.set(path, text);
+    }
+    const report = await validate({ catalog, files });
+    if (!report || !Array.isArray(report.blocking) || report.blocking.length) throw Object.assign(new Error('Product configuration is invalid.'), { code: 'invalid_configuration', problems: report?.blocking || [] });
+    return Object.freeze({ catalog, files });
+  }
+
+export async function verifyStageAProductSnapshot({ catalog, files }) {
+  if (!catalog?.product_config || !(files instanceof Map)) throw new Error('Invalid cached product configuration.');
+  return stageProductConfigurationSnapshot(catalog, async (path) => {
+    if (!files.has(path)) throw new Error(`Cached product configuration is missing ${path}.`);
+    return files.get(path);
+  }, validateStageARegistries);
+}
+
 export class RemoteMediaSource {
-  constructor({ rootUrl, catalogPath = 'catalog.json', fetchImpl = globalThis.fetch?.bind(globalThis) } = {}) {
+  constructor({ rootUrl, catalogPath = 'catalog.json', fetchImpl = globalThis.fetch?.bind(globalThis), validateProductConfiguration = validateStageARegistries } = {}) {
     if (typeof fetchImpl !== 'function') throw new Error('Remote media source requires fetch.');
     this.rootUrl = normalizeRootUrl(rootUrl);
     this.catalogPath = String(catalogPath || 'catalog.json').trim();
     this.fetchImpl = fetchImpl;
     this.catalog = null;
     this.books = new Map();
+    this.manifestTexts = new Map();
     this.fileHashes = new Map();
     this.pendingUpdate = null;
+    this.productConfiguration = null;
+    this.productConfigurationDiagnostic = null;
+    this.validateProductConfiguration = validateProductConfiguration;
   }
   get label() { return this.rootUrl; }
   get needsRefresh() { return false; }
@@ -56,7 +108,7 @@ export class RemoteMediaSource {
     const previousVersion = this.catalog?.content_version;
     const raw = parseJson(await this.fetchText(this.catalogUrl(), this.catalogPath, { cache: 'no-store' }), this.catalogPath);
     this.catalog = normalizeMediaCatalog(raw, { catalogRoot: this.rootUrl });
-    if (refresh || (previousVersion && previousVersion !== this.catalog.content_version)) { this.books.clear(); this.fileHashes.clear(); }
+    if (refresh || (previousVersion && previousVersion !== this.catalog.content_version)) { this.books.clear(); this.manifestTexts.clear(); this.fileHashes.clear(); }
     return this.catalog;
   }
   async loadBook(bookId, { refresh = false } = {}) {
@@ -66,7 +118,9 @@ export class RemoteMediaSource {
     const entry = catalog.books.find((book) => book.book_id === id);
     if (!entry) throw new Error(`Media catalog does not contain book ${id}.`);
     const manifestUrl = resolveRemoteMediaUrl(this.catalog, entry.manifest, entry.manifest_hash);
-    const manifest = validateBookManifest(parseJson(await this.fetchText(manifestUrl, entry.manifest, { cache: 'default' }), entry.manifest), id);
+    const manifestText = await this.fetchText(manifestUrl, entry.manifest, { cache: 'default' });
+    const manifest = validateBookManifest(parseJson(manifestText, entry.manifest), id);
+    this.manifestTexts.set(id, manifestText);
     this.fileHashes.set(entry.manifest, entry.manifest_hash);
     for (const file of manifest.files) {
       const existing = this.fileHashes.get(file.path);
@@ -76,30 +130,46 @@ export class RemoteMediaSource {
     this.books.set(id, manifest);
     return manifest;
   }
+  async stageProductConfiguration(catalog) {
+    return stageProductConfigurationSnapshot(catalog, (path, hash) => this.fetchText(resolveRemoteMediaUrl(catalog, path, hash), path, { cache: 'default' }), this.validateProductConfiguration);
+  }
   async checkForUpdates(bookIds = [...this.books.keys()]) {
-    if (!this.catalog || !bookIds.length) return { changed: false, books: [] };
+    if (!this.catalog) return { changed: false, books: [] };
+    this.pendingUpdate = null;
     const fresh = normalizeMediaCatalog(parseJson(await this.fetchText(this.catalogUrl(), this.catalogPath, { cache: 'no-store' }), this.catalogPath), { catalogRoot: this.rootUrl });
     const changedIds = bookIds.filter((id) => fresh.books.find((entry) => entry.book_id === id)?.manifest_hash !== this.catalog.books.find((entry) => entry.book_id === id)?.manifest_hash);
-    if (!changedIds.length) return { changed: false, books: [] };
+    const productConfigurationChanged = JSON.stringify(fresh.product_config || null) !== JSON.stringify(this.catalog.product_config || null);
+    if (!changedIds.length && !productConfigurationChanged) return { changed: false, books: [] };
+    let productConfiguration = this.productConfiguration; let diagnostic = null;
+    if (productConfigurationChanged) {
+      try { productConfiguration = await this.stageProductConfiguration(fresh); }
+      catch (error) { diagnostic = { code: error.code || 'invalid_configuration', message: error.message, path: error.path || null }; }
+    }
+    this.productConfigurationDiagnostic = diagnostic;
+    if (diagnostic && !changedIds.length) return { changed: false, books: [], diagnostics: [diagnostic] };
     const pendingBooks = new Map();
     for (const id of changedIds) {
       const entry = fresh.books.find((candidate) => candidate.book_id === id);
       const manifestUrl = resolveRemoteMediaUrl(fresh, entry.manifest, entry.manifest_hash);
-      const manifest = validateBookManifest(parseJson(await this.fetchText(manifestUrl, entry.manifest, { cache: 'default' }), entry.manifest), id);
+      const manifestText = await this.fetchText(manifestUrl, entry.manifest, { cache: 'default' });
+      const manifest = validateBookManifest(parseJson(manifestText, entry.manifest), id);
       const old = this.books.get(id); const oldHashes = new Map((old?.files || []).map((file) => [file.path, file.hash]));
       for (const file of manifest.files.filter((candidate) => /\.(?:csv|json)$/i.test(candidate.path) && oldHashes.get(candidate.path) !== candidate.hash)) {
         const response = await this.fetchImpl(resolveRemoteMediaUrl(fresh, file.path, file.hash), { cache: 'default', credentials: 'omit', mode: 'cors' });
         if (!response?.ok) throw new Error(`Unable to prefetch changed media file ${file.path} (${response?.status || 'network error'}).`);
       }
-      pendingBooks.set(id, { manifest, manifestHash: entry.manifest_hash });
+      pendingBooks.set(id, { manifest, manifestText, manifestHash: entry.manifest_hash });
     }
-    this.pendingUpdate = { catalog: fresh, books: pendingBooks };
-    return { changed: true, books: changedIds };
+    const stagedCatalog = diagnostic ? { ...fresh, product_config: this.catalog.product_config } : fresh;
+    this.pendingUpdate = { catalog: stagedCatalog, books: pendingBooks, productConfiguration };
+    if (diagnostic) return { changed: true, books: changedIds, diagnostics: [diagnostic] };
+    return productConfigurationChanged ? { changed: true, books: changedIds, productConfigurationChanged: true } : { changed: true, books: changedIds };
   }
   applyPendingUpdate() {
     if (!this.pendingUpdate) return false;
     this.catalog = this.pendingUpdate.catalog;
-    for (const [id, entry] of this.pendingUpdate.books) this.books.set(id, entry.manifest);
+    this.productConfiguration = this.pendingUpdate.productConfiguration;
+    for (const [id, entry] of this.pendingUpdate.books) { this.books.set(id, entry.manifest); this.manifestTexts.set(id, entry.manifestText); }
     this.fileHashes.clear();
     for (const [id, manifest] of this.books) {
       const catalogEntry = this.catalog.books.find((entry) => entry.book_id === id);
@@ -133,6 +203,7 @@ class LocalMediaSource {
     this.objectUrls = new Map();
     this.catalog = null;
     this.books = new Map();
+    this.manifestTexts = new Map();
   }
   get needsRefresh() { return false; }
   assertLocalMount(path) {
@@ -142,11 +213,12 @@ class LocalMediaSource {
   }
   async readText(path) { return (await this.readFile(path)).text(); }
   async readJson(path) { return parseJson(await this.readText(path), path); }
+  async stageProductConfiguration(catalog) { return stageProductConfigurationSnapshot(catalog, (path) => this.readText(path), validateStageARegistries); }
   async loadCatalog({ refresh = false } = {}) {
     if (!refresh && this.catalog) return this.catalog;
     const raw = parseJson(await (await this.readCatalogFile()).text(), this.catalogPath);
     this.catalog = normalizeMediaCatalog(raw, { catalogRoot: 'https://schema1.invalid/' });
-    if (refresh) this.books.clear();
+    if (refresh) { this.books.clear(); this.manifestTexts.clear(); }
     return this.catalog;
   }
   async loadBook(bookId, { refresh = false } = {}) {
@@ -154,7 +226,9 @@ class LocalMediaSource {
     if (!refresh && this.books.has(id)) return this.books.get(id);
     const entry = (await this.loadCatalog({ refresh })).books.find((book) => book.book_id === id);
     if (!entry) throw new Error(`Media catalog does not contain book ${id}.`);
-    const manifest = validateBookManifest(await this.readJson(entry.manifest), id);
+    const text = await this.readText(entry.manifest);
+    const manifest = validateBookManifest(parseJson(text, entry.manifest), id);
+    this.manifestTexts.set(id, text);
     this.books.set(id, manifest);
     return manifest;
   }

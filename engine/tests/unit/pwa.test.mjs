@@ -115,3 +115,48 @@ test('a resumed PWA immediately surfaces an already waiting worker', async () =>
   assert.equal(elements.get('pwa-update-notice').hidden, false);
   assert.equal(manager.waitingVersion, '1.3-1');
 });
+
+test('remembered requirement clears only after a fresh compatible catalog', async () => {
+  const elements = new Map(['pwa-update-notice', 'pwa-status-notice', 'pwa-update-action', 'pwa-update-dismiss', 'required-update-action', 'required-update-status'].map((id) => [id, element()]));
+  const storage = new Map();
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { addEventListener() {} } });
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { addEventListener() {}, getElementById: (id) => elements.get(id), querySelectorAll: () => [] } });
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: true } });
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: (key) => storage.delete(key) } });
+  const { PwaManager } = await import('../../js/pwa.js');
+  let check = async () => { throw new Error('offline'); };
+  let cleared = 0;
+  const manager = new PwaManager({ appVersion: '1.1', checkRequiredUpdate: () => check(), onRequiredUpdateCleared: () => { cleared++; } });
+  manager.requireUpdate('4.99999999-999999');
+  assert.equal(await manager.recheckRequiredUpdate(), false);
+  assert.equal(manager.requiredUpdate, true);
+  assert.ok(storage.has('verses-required-kit'));
+  navigator.onLine = false;
+  check = async () => { throw new Error('must not fetch offline'); };
+  assert.equal(await manager.recheckRequiredUpdate(), false);
+  assert.equal(manager.requiredUpdate, true);
+  navigator.onLine = true;
+  check = async () => true;
+  assert.equal(await manager.recheckRequiredUpdate(), true);
+  assert.equal(manager.requiredUpdate, false);
+  assert.equal(storage.has('verses-required-kit'), false);
+  assert.equal(cleared, 1);
+});
+
+
+test('an unmet requirement remains offline but a locally met requirement clears immediately', async () => {
+  const elements = new Map(['pwa-update-notice', 'pwa-status-notice', 'pwa-update-action', 'pwa-update-dismiss', 'required-update-action', 'required-update-status'].map((id) => [id, element()]));
+  const storage = new Map([['verses-required-kit', '4.99999999-999999']]);
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { addEventListener() {} } });
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { addEventListener() {}, getElementById: (id) => elements.get(id), querySelectorAll: () => [] } });
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: false } });
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (key) => storage.get(key), removeItem: (key) => storage.delete(key) } });
+  const { PwaManager } = await import('../../js/pwa.js');
+  const manager = new PwaManager({ appVersion: '1.1' });
+  assert.equal(manager.restoreRequiredUpdate(), true);
+  assert.ok(storage.has('verses-required-kit'));
+  storage.set('verses-required-kit', '4.20200101-000000');
+  const updated = new PwaManager({ appVersion: '1.2' });
+  assert.equal(updated.restoreRequiredUpdate(), false);
+  assert.equal(storage.has('verses-required-kit'), false);
+});

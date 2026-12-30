@@ -123,6 +123,24 @@ const server = http.createServer((req, res) => {
     assert.equal(await page.locator('#chapters-title').innerText(), 'Contents');
     await page.locator('.navigation-group-button').first().click();
     assert.equal(await page.locator('#sid-label').innerText(), groupedFirst);
+    assert.equal(await page.locator('#position-label').innerText(), '1 / 2');
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(await page.locator('#sid-label').innerText(), groupedFirst, 'previous stops at the first verse of the selected view');
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.locator('#sid-label').innerText(), initial);
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.locator('#sid-label').innerText(), initial, 'next stops at the last verse of the selected view');
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForFunction((sid) => new Promise((resolve) => {
+      const request = indexedDB.open('gitaverse-profiles');
+      request.onerror = () => resolve(false);
+      request.onsuccess = () => { const db = request.result; const query = db.transaction('resumePoints').objectStore('resumePoints').get('GJ-0000-0001'); query.onsuccess = () => { resolve(query.result?.sid === sid); db.close(); }; query.onerror = () => { resolve(false); db.close(); }; };
+    }), groupedFirst);
+    await page.goto(`http://127.0.0.1:${server.address().port}/`);
+    await page.locator('#sid-label').waitFor({ state: 'visible' });
+    await page.waitForFunction(() => document.documentElement.dataset.contentHydrating === 'false');
+    assert.equal(await page.locator('#sid-label').innerText(), groupedFirst, 'reopening resumes the saved verse in the subset view');
+    assert.equal(await page.locator('#position-label').innerText(), '1 / 2');
     await page.keyboard.press('ArrowRight');
     assert.equal(await page.locator('#sid-label').innerText(), initial);
     await page.reload();
@@ -140,6 +158,13 @@ const server = http.createServer((req, res) => {
     assert.equal(await page.locator('#navigation-view-select').inputValue(), 'chapters');
     await page.locator('#navigation-view-select').selectOption('tattvamasi');
     assert.equal(await page.locator('#sid-label').innerText(), groupedFirst);
+    await page.goto(url.replace(`sid=${encodeURIComponent(initial)}`, `sid=${encodeURIComponent(outside)}`));
+    await page.locator('#sid-label').waitFor({ state: 'visible' });
+    await page.waitForFunction(() => document.documentElement.dataset.contentHydrating === 'false');
+    assert.equal(await page.locator('#sid-label').innerText(), outside, 'a direct link to a verse outside the saved subset remains on that verse');
+    await page.locator('#chapter-trigger').click();
+    assert.equal(await page.locator('#navigation-view-select').inputValue(), 'chapters');
+    await page.locator('#navigation-view-select').selectOption('tattvamasi');
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await page.locator('.navigation-group-button').count(), 2);
     await page.locator('#chapters-overlay .close-dialog').click();

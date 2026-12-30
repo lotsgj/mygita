@@ -33,3 +33,19 @@ test('a previously fetched catalog survives an offline cold start and a failed u
   online = false;
   assert.equal((await (await request(4)).json()).content_version, 'one');
 });
+
+test('fresh verification bypasses offline catalog fallback', async () => {
+  const handlers = {};
+  let cacheAccessed = false;
+  const context = {
+    URL, Response, Request, importScripts() {},
+    caches: { async open() { cacheAccessed = true; throw new Error('cache must not be used'); } },
+    self: { registration: { scope: 'https://app.example/' }, location: { origin: 'https://app.example' }, addEventListener(name, handler) { handlers[name] = handler; } },
+    async fetch(request, options) { assert.equal(options.cache, 'no-store'); throw new TypeError('offline'); }
+  };
+  vm.runInNewContext(await readFile(new URL('../../service-worker.js', import.meta.url), 'utf8'), context);
+  let result;
+  handlers.fetch({ request: new Request('https://media.example/catalog.json?mgfresh=1'), respondWith(value) { result = value; } });
+  await assert.rejects(result, /offline/);
+  assert.equal(cacheAccessed, false);
+});

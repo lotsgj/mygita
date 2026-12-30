@@ -1914,13 +1914,13 @@ class SentryAdapter {
 
 // Source: js/content-kit-v4-version.js
 // Human-approved major; generated minor identifies this reviewed contract revision.
-const CONTENT_KIT_V4_VERSION = '4.20261224-114818';
+const CONTENT_KIT_V4_VERSION = '4.20261230-083632';
 
 // Source: js/pwa.js
 const UPDATE_CHECK_INTERVAL_MS = 60_000;
 
 class PwaManager {
-  constructor({ appVersion, namespace = 'verses', onEvent = () => {}, onInstalled = () => {}, now = () => Date.now(), updateCheckInterval = UPDATE_CHECK_INTERVAL_MS }) {
+  constructor({ appVersion, namespace = 'verses', onEvent = () => {}, onInstalled = () => {}, now = () => Date.now(), updateCheckInterval = UPDATE_CHECK_INTERVAL_MS, checkRequiredUpdate = null, onRequiredUpdateCleared = () => {} }) {
     this.appVersion = appVersion;
     this.registration = null;
     this.installPrompt = null;
@@ -1935,6 +1935,9 @@ class PwaManager {
     this.lastUpdateCheckAt = 0;
     this.updateCheckPromise = null;
     this.requiredUpdate = false;
+    this.checkRequiredUpdate = checkRequiredUpdate;
+    this.onRequiredUpdateCleared = onRequiredUpdateCleared;
+    this.requiredUpdateCheckPromise = null;
     this.updateNotice = document.getElementById('pwa-update-notice');
     this.statusNotice = document.getElementById('pwa-status-notice');
     this.installButtons = Array.from(document.querySelectorAll('[data-install]'));
@@ -1952,7 +1955,7 @@ class PwaManager {
       this.installButtons.forEach((button) => { button.hidden = true; });
     });
     window.addEventListener('pageshow', () => this.checkForUpdate());
-    window.addEventListener('online', () => { this.renderRequiredUpdate(); return this.checkForUpdate({ force: true }); });
+    window.addEventListener('online', () => { this.renderRequiredUpdate(); this.recheckRequiredUpdate(); return this.checkForUpdate({ force: true }); });
     window.addEventListener('offline', () => this.renderRequiredUpdate());
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') this.checkForUpdate();
@@ -2002,11 +2005,27 @@ class PwaManager {
     try {
       const minimum = localStorage.getItem(`${this.namespace}-required-kit`);
       if (!minimum) return false;
-      if (compareContentKitVersions(minimum, CONTENT_KIT_V4_VERSION) <= 0) { localStorage.removeItem(`${this.namespace}-required-kit`); return false; }
+      if (compareContentKitVersions(minimum, CONTENT_KIT_V4_VERSION) <= 0) { localStorage.removeItem(`${this.namespace}-required-kit`); this.requiredUpdate = false; return false; }
       this.requiredUpdate = true;
       this.renderRequiredUpdate();
       return true;
     } catch (_) { return false; }
+  }
+
+  async recheckRequiredUpdate() {
+    if (!this.requiredUpdate || navigator.onLine === false || !this.checkRequiredUpdate) return false;
+    if (this.requiredUpdateCheckPromise) return this.requiredUpdateCheckPromise;
+    this.requiredUpdateCheckPromise = (async () => {
+      try {
+        if (await this.checkRequiredUpdate() !== true) return false;
+        try { localStorage.removeItem(`${this.namespace}-required-kit`); } catch (_) { return false; }
+        this.requiredUpdate = false;
+        this.onRequiredUpdateCleared();
+        return true;
+      } catch (_) { return false; }
+      finally { this.requiredUpdateCheckPromise = null; }
+    })();
+    return this.requiredUpdateCheckPromise;
   }
 
   renderRequiredUpdate(message = '') {
@@ -2016,6 +2035,7 @@ class PwaManager {
 
   async retryRequiredUpdate() {
     if (navigator.onLine === false) { this.renderRequiredUpdate(); return; }
+    if (await this.recheckRequiredUpdate()) return;
     await this.checkForUpdate({ force: true });
     if (this.registration?.waiting) this.applyUpdate();
     else this.renderRequiredUpdate('Update is not ready yet. Please try again.');
@@ -2475,16 +2495,67 @@ function parseJson(text, path) {
   try { return JSON.parse(text); } catch (error) { throw new Error(`Media file ${path} is not valid JSON (${error.message}; received ${JSON.stringify(String(text).slice(0, 80))}).`); }
 }
 
+// Bypass the service worker's offline catalog fallback when deciding whether a
+// previously required update may be cleared. A cached catalog is not proof.
+async function verifyFreshCompatibleCatalog({ rootUrl, catalogPath = 'catalog.json', fetchImpl = globalThis.fetch?.bind(globalThis) } = {}) {
+  const url = new URL(catalogPath, normalizeRootUrl(rootUrl));
+  url.searchParams.set('mgfresh', '1');
+  url.searchParams.set('check', String(Date.now()));
+  const response = await fetchImpl(url.href, { cache: 'no-store' });
+  if (!response?.ok) throw new Error('Unable to check the current media catalog.');
+  normalizeMediaCatalog(await response.json(), { catalogRoot: normalizeRootUrl(rootUrl) });
+  return true;
+}
+
+async function stageProductConfigurationSnapshot(catalog, readText, validate) {
+    if (!catalog.product_config) return null;
+    if (typeof validate !== 'function') throw Object.assign(new Error('Product configuration validation is unavailable.'), { code: 'PRODUCT_CONFIG_VALIDATION_UNAVAILABLE' });
+    const references = [];
+    const visit = (value) => {
+      if (!value || typeof value !== 'object') return;
+      if (Object.hasOwn(value, 'path') || Object.hasOwn(value, 'hash')) { references.push(value); return; }
+      for (const nested of Object.values(value)) visit(nested);
+    };
+    visit(catalog.product_config);
+    const files = new Map();
+    for (const reference of references) {
+      const path = safeMediaPath(reference.path);
+      if (!/^[a-f0-9]{64}$/.test(String(reference.hash || ''))) throw new Error(`Invalid product configuration hash for ${path}.`);
+      const text = await readText(path, reference.hash);
+      if (!globalThis.crypto?.subtle) throw new Error('SHA-256 is unavailable for product configuration.');
+      const bytes = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+      const hash = Array.from(new Uint8Array(bytes), (value) => value.toString(16).padStart(2, '0')).join('');
+      if (hash !== reference.hash) throw Object.assign(new Error(`Product configuration hash mismatch for ${path}.`), { code: 'hash_mismatch', path });
+      if (files.has(path) && files.get(path) !== text) throw new Error(`Conflicting product configuration references for ${path}.`);
+      files.set(path, text);
+    }
+    const report = await validate({ catalog, files });
+    if (!report || !Array.isArray(report.blocking) || report.blocking.length) throw Object.assign(new Error('Product configuration is invalid.'), { code: 'invalid_configuration', problems: report?.blocking || [] });
+    return Object.freeze({ catalog, files });
+  }
+
+async function verifyStageAProductSnapshot({ catalog, files }) {
+  if (!catalog?.product_config || !(files instanceof Map)) throw new Error('Invalid cached product configuration.');
+  return stageProductConfigurationSnapshot(catalog, async (path) => {
+    if (!files.has(path)) throw new Error(`Cached product configuration is missing ${path}.`);
+    return files.get(path);
+  }, validateStageARegistries);
+}
+
 class RemoteMediaSource {
-  constructor({ rootUrl, catalogPath = 'catalog.json', fetchImpl = globalThis.fetch?.bind(globalThis) } = {}) {
+  constructor({ rootUrl, catalogPath = 'catalog.json', fetchImpl = globalThis.fetch?.bind(globalThis), validateProductConfiguration = validateStageARegistries } = {}) {
     if (typeof fetchImpl !== 'function') throw new Error('Remote media source requires fetch.');
     this.rootUrl = normalizeRootUrl(rootUrl);
     this.catalogPath = String(catalogPath || 'catalog.json').trim();
     this.fetchImpl = fetchImpl;
     this.catalog = null;
     this.books = new Map();
+    this.manifestTexts = new Map();
     this.fileHashes = new Map();
     this.pendingUpdate = null;
+    this.productConfiguration = null;
+    this.productConfigurationDiagnostic = null;
+    this.validateProductConfiguration = validateProductConfiguration;
   }
   get label() { return this.rootUrl; }
   get needsRefresh() { return false; }
@@ -2518,7 +2589,7 @@ class RemoteMediaSource {
     const previousVersion = this.catalog?.content_version;
     const raw = parseJson(await this.fetchText(this.catalogUrl(), this.catalogPath, { cache: 'no-store' }), this.catalogPath);
     this.catalog = normalizeMediaCatalog(raw, { catalogRoot: this.rootUrl });
-    if (refresh || (previousVersion && previousVersion !== this.catalog.content_version)) { this.books.clear(); this.fileHashes.clear(); }
+    if (refresh || (previousVersion && previousVersion !== this.catalog.content_version)) { this.books.clear(); this.manifestTexts.clear(); this.fileHashes.clear(); }
     return this.catalog;
   }
   async loadBook(bookId, { refresh = false } = {}) {
@@ -2528,7 +2599,9 @@ class RemoteMediaSource {
     const entry = catalog.books.find((book) => book.book_id === id);
     if (!entry) throw new Error(`Media catalog does not contain book ${id}.`);
     const manifestUrl = resolveRemoteMediaUrl(this.catalog, entry.manifest, entry.manifest_hash);
-    const manifest = validateBookManifest(parseJson(await this.fetchText(manifestUrl, entry.manifest, { cache: 'default' }), entry.manifest), id);
+    const manifestText = await this.fetchText(manifestUrl, entry.manifest, { cache: 'default' });
+    const manifest = validateBookManifest(parseJson(manifestText, entry.manifest), id);
+    this.manifestTexts.set(id, manifestText);
     this.fileHashes.set(entry.manifest, entry.manifest_hash);
     for (const file of manifest.files) {
       const existing = this.fileHashes.get(file.path);
@@ -2538,30 +2611,46 @@ class RemoteMediaSource {
     this.books.set(id, manifest);
     return manifest;
   }
+  async stageProductConfiguration(catalog) {
+    return stageProductConfigurationSnapshot(catalog, (path, hash) => this.fetchText(resolveRemoteMediaUrl(catalog, path, hash), path, { cache: 'default' }), this.validateProductConfiguration);
+  }
   async checkForUpdates(bookIds = [...this.books.keys()]) {
-    if (!this.catalog || !bookIds.length) return { changed: false, books: [] };
+    if (!this.catalog) return { changed: false, books: [] };
+    this.pendingUpdate = null;
     const fresh = normalizeMediaCatalog(parseJson(await this.fetchText(this.catalogUrl(), this.catalogPath, { cache: 'no-store' }), this.catalogPath), { catalogRoot: this.rootUrl });
     const changedIds = bookIds.filter((id) => fresh.books.find((entry) => entry.book_id === id)?.manifest_hash !== this.catalog.books.find((entry) => entry.book_id === id)?.manifest_hash);
-    if (!changedIds.length) return { changed: false, books: [] };
+    const productConfigurationChanged = JSON.stringify(fresh.product_config || null) !== JSON.stringify(this.catalog.product_config || null);
+    if (!changedIds.length && !productConfigurationChanged) return { changed: false, books: [] };
+    let productConfiguration = this.productConfiguration; let diagnostic = null;
+    if (productConfigurationChanged) {
+      try { productConfiguration = await this.stageProductConfiguration(fresh); }
+      catch (error) { diagnostic = { code: error.code || 'invalid_configuration', message: error.message, path: error.path || null }; }
+    }
+    this.productConfigurationDiagnostic = diagnostic;
+    if (diagnostic && !changedIds.length) return { changed: false, books: [], diagnostics: [diagnostic] };
     const pendingBooks = new Map();
     for (const id of changedIds) {
       const entry = fresh.books.find((candidate) => candidate.book_id === id);
       const manifestUrl = resolveRemoteMediaUrl(fresh, entry.manifest, entry.manifest_hash);
-      const manifest = validateBookManifest(parseJson(await this.fetchText(manifestUrl, entry.manifest, { cache: 'default' }), entry.manifest), id);
+      const manifestText = await this.fetchText(manifestUrl, entry.manifest, { cache: 'default' });
+      const manifest = validateBookManifest(parseJson(manifestText, entry.manifest), id);
       const old = this.books.get(id); const oldHashes = new Map((old?.files || []).map((file) => [file.path, file.hash]));
       for (const file of manifest.files.filter((candidate) => /\.(?:csv|json)$/i.test(candidate.path) && oldHashes.get(candidate.path) !== candidate.hash)) {
         const response = await this.fetchImpl(resolveRemoteMediaUrl(fresh, file.path, file.hash), { cache: 'default', credentials: 'omit', mode: 'cors' });
         if (!response?.ok) throw new Error(`Unable to prefetch changed media file ${file.path} (${response?.status || 'network error'}).`);
       }
-      pendingBooks.set(id, { manifest, manifestHash: entry.manifest_hash });
+      pendingBooks.set(id, { manifest, manifestText, manifestHash: entry.manifest_hash });
     }
-    this.pendingUpdate = { catalog: fresh, books: pendingBooks };
-    return { changed: true, books: changedIds };
+    const stagedCatalog = diagnostic ? { ...fresh, product_config: this.catalog.product_config } : fresh;
+    this.pendingUpdate = { catalog: stagedCatalog, books: pendingBooks, productConfiguration };
+    if (diagnostic) return { changed: true, books: changedIds, diagnostics: [diagnostic] };
+    return productConfigurationChanged ? { changed: true, books: changedIds, productConfigurationChanged: true } : { changed: true, books: changedIds };
   }
   applyPendingUpdate() {
     if (!this.pendingUpdate) return false;
     this.catalog = this.pendingUpdate.catalog;
-    for (const [id, entry] of this.pendingUpdate.books) this.books.set(id, entry.manifest);
+    this.productConfiguration = this.pendingUpdate.productConfiguration;
+    for (const [id, entry] of this.pendingUpdate.books) { this.books.set(id, entry.manifest); this.manifestTexts.set(id, entry.manifestText); }
     this.fileHashes.clear();
     for (const [id, manifest] of this.books) {
       const catalogEntry = this.catalog.books.find((entry) => entry.book_id === id);
@@ -2595,6 +2684,7 @@ class LocalMediaSource {
     this.objectUrls = new Map();
     this.catalog = null;
     this.books = new Map();
+    this.manifestTexts = new Map();
   }
   get needsRefresh() { return false; }
   assertLocalMount(path) {
@@ -2604,11 +2694,12 @@ class LocalMediaSource {
   }
   async readText(path) { return (await this.readFile(path)).text(); }
   async readJson(path) { return parseJson(await this.readText(path), path); }
+  async stageProductConfiguration(catalog) { return stageProductConfigurationSnapshot(catalog, (path) => this.readText(path), validateStageARegistries); }
   async loadCatalog({ refresh = false } = {}) {
     if (!refresh && this.catalog) return this.catalog;
     const raw = parseJson(await (await this.readCatalogFile()).text(), this.catalogPath);
     this.catalog = normalizeMediaCatalog(raw, { catalogRoot: 'https://schema1.invalid/' });
-    if (refresh) this.books.clear();
+    if (refresh) { this.books.clear(); this.manifestTexts.clear(); }
     return this.catalog;
   }
   async loadBook(bookId, { refresh = false } = {}) {
@@ -2616,7 +2707,9 @@ class LocalMediaSource {
     if (!refresh && this.books.has(id)) return this.books.get(id);
     const entry = (await this.loadCatalog({ refresh })).books.find((book) => book.book_id === id);
     if (!entry) throw new Error(`Media catalog does not contain book ${id}.`);
-    const manifest = validateBookManifest(await this.readJson(entry.manifest), id);
+    const text = await this.readText(entry.manifest);
+    const manifest = validateBookManifest(parseJson(text, entry.manifest), id);
+    this.manifestTexts.set(id, text);
     this.books.set(id, manifest);
     return manifest;
   }
@@ -3817,6 +3910,214 @@ async function fileHandleAt(rootHandle, url) {
 
 async function readCollectionTextFromDirectory(rootHandle, url) {
   return (await (await fileHandleAt(rootHandle, url)).getFile()).text();
+}
+
+// Source: js/stage-a-registry.js
+// These root registries are shared by the reader and Content-Kit. Reading
+// them requires neither a book manifest nor the Media inventory.
+const STAGE_A_REGISTRY_HEADERS = Object.freeze({
+  products: Object.freeze(['product_id', 'enabled', 'order', 'source_language', 'default_content_language', 'content_languages', 'default_book_id', 'default_experience_id', 'journey_book_id', 'journey_experience_id']),
+  product_books: Object.freeze(['product_id', 'book_id', 'enabled', 'order']),
+  book_experiences: Object.freeze(['book_id', 'experience_id', 'template_id', 'enabled', 'order']),
+  product_names: Object.freeze(['product_id', 'name', 'short_name', 'description']),
+  book_names: Object.freeze(['book_id', 'name', 'short_name', 'description']),
+  experience_names: Object.freeze(['book_id', 'experience_id', 'name', 'kicker', 'note', 'description', 'features'])
+});
+
+function validateStageARegistries({ catalog, files }) {
+  const blocking = []; const warnings = []; const config = catalog?.product_config;
+  const add = (message, path = 'catalog.json') => blocking.push({ code: 'invalid_configuration', path, message });
+  if (!config) return { blocking, warnings };
+  const allowed = ['schema_version', ...Object.keys(STAGE_A_REGISTRY_HEADERS)];
+  if (config.schema_version !== 1 || Object.keys(config).some((key) => !allowed.includes(key))) { add('Invalid product configuration declaration.'); return { blocking, warnings }; }
+  const read = (reference, kind) => {
+    if (!reference || Object.keys(reference).some((key) => !['path', 'hash'].includes(key)) || !/^registry\/.+/.test(reference.path || '') || !/^[a-f0-9]{64}$/.test(reference.hash || '')) { add(`Invalid ${kind} reference.`); return []; }
+    try {
+      if (!files.has(reference.path)) throw new Error(`Missing ${reference.path}.`);
+      return parseCollectionTable(files.get(reference.path), STAGE_A_REGISTRY_HEADERS[kind], reference.path).rows;
+    } catch (error) { add(error.message, reference.path); return []; }
+  };
+  const products = read(config.products, 'products');
+  const links = read(config.product_books, 'product_books');
+  const experiences = read(config.book_experiences, 'book_experiences');
+  const validateOrder = (rows, fields, groups, path) => {
+    const keys = new Set(); const orders = new Set();
+    for (const row of rows) {
+      const key = fields.map((field) => row[field]).join(':'); const orderKey = [...groups.map((field) => row[field]), row.order].join(':');
+      if (fields.some((field) => !row[field]) || keys.has(key)) add(`Missing or duplicate identifier ${key}.`, path);
+      if (!/^[1-9]\d*$/.test(row.order) || orders.has(orderKey)) add(`Invalid or duplicate order ${row.order}.`, path);
+      if (!['true', 'false'].includes(row.enabled)) add(`Invalid enabled value ${row.enabled}.`, path);
+      keys.add(key); orders.add(orderKey);
+    }
+  };
+  validateOrder(products, ['product_id'], [], config.products?.path);
+  validateOrder(links, ['product_id', 'book_id'], ['product_id'], config.product_books?.path);
+  validateOrder(experiences, ['book_id', 'experience_id'], ['book_id'], config.book_experiences?.path);
+  const bookIds = new Set((catalog.books || []).map((book) => book.book_id));
+  for (const row of links) if (!products.some((product) => product.product_id === row.product_id) || !bookIds.has(row.book_id)) add('Unknown product or book association.', config.product_books?.path);
+  for (const row of experiences) if (!bookIds.has(row.book_id) || !row.template_id) add('Unknown book or missing template.', config.book_experiences?.path);
+  for (const row of products) {
+    const languages = String(row.content_languages || '').split(',').map((value) => value.trim()).filter(Boolean);
+    if (!row.source_language || !row.default_content_language || !languages.includes(row.default_content_language) || new Set(languages).size !== languages.length) add('Product source and default languages must be present, and the default must be supported.', config.products?.path);
+  }
+  for (const row of products) for (const prefix of ['default', 'journey']) {
+    const book = row[`${prefix}_book_id`]; const experience = row[`${prefix}_experience_id`];
+    if (Boolean(book) !== Boolean(experience) || (book && (!links.some((link) => link.product_id === row.product_id && link.book_id === book && link.enabled === 'true') || !experiences.some((entry) => entry.book_id === book && entry.experience_id === experience && entry.enabled === 'true')))) add(`Invalid ${prefix} experience.`, config.products?.path);
+  }
+  for (const [kind, keys, source] of [['product_names', ['product_id'], products], ['book_names', ['book_id'], links], ['experience_names', ['book_id', 'experience_id'], experiences]]) {
+    const names = config[kind];
+    if (!names || typeof names !== 'object' || Array.isArray(names) || !names.en) { add(`Missing English ${kind} registry.`); continue; }
+    for (const [language, reference] of Object.entries(names)) {
+      const rows = read(reference, kind); const seen = new Set();
+      for (const row of rows) {
+        const key = keys.map((field) => row[field]).join(':');
+        if (seen.has(key) || !source.some((entry) => keys.every((field) => entry[field] === row[field]))) add(`Duplicate or unknown name ${key}.`, reference.path);
+        seen.add(key);
+      }
+      if (language === 'en') for (const row of source) { const key = keys.map((field) => row[field]).join(':'); if (!seen.has(key)) add(`Missing English name ${key}.`, reference.path); }
+    }
+  }
+  return { blocking, warnings };
+}
+
+function stageAValidationError(message, details) { return Object.assign(new Error(message), details); }
+function stageAObjectKeys(value, allowed, path, label) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw stageAValidationError(`${label} must be an object.`, { code: 'invalid_configuration', path });
+  const unknown = Object.keys(value).filter((key) => !allowed.includes(key));
+  if (unknown.length) throw stageAValidationError(`${label} contains unknown fields: ${unknown.join(', ')}.`, { code: 'invalid_configuration', path });
+}
+function validateStageAExperienceShape(configuration, path) {
+  stageAObjectKeys(configuration, ['id', 'schemaVersion', 'verseCollection', 'languages', 'bindings', 'fallbacks', 'resources', 'presentation'], path, 'Experience configuration');
+  stageAObjectKeys(configuration.bindings || {}, Object.keys(configuration.bindings || {}), path, 'bindings');
+  for (const [slot, binding] of Object.entries(configuration.bindings || {})) stageAObjectKeys(binding, ['contentType', 'part', 'collection', 'collections', 'resource', 'collectionField', 'orderField', 'followsProfileLanguage', 'variantPreferences', 'renditionPreferences'], path, `binding ${slot}`);
+  if (configuration.fallbacks) for (const [name, fallback] of Object.entries(configuration.fallbacks)) stageAObjectKeys(fallback, ['collection', 'sid', 'order'], path, `fallback ${name}`);
+  if (configuration.resources) stageAObjectKeys(configuration.resources, ['audio', 'images', 'sequence', 'decks', 'illustrations', 'contemplations', 'media'], path, 'resources');
+  if (configuration.presentation) {
+    stageAObjectKeys(configuration.presentation, ['textAlignment', 'panels'], path, 'presentation');
+    for (const panel of configuration.presentation.panels || []) stageAObjectKeys(panel, ['id', 'binding', 'fields', 'userSelectable'], path, 'panel');
+  }
+  if (!String(configuration.id || '').trim() || !String(configuration.verseCollection || '').trim() || !Number.isInteger(configuration.schemaVersion) || !Array.isArray(configuration.languages)) throw stageAValidationError('Experience configuration requires id, schemaVersion, verseCollection and languages.', { code: 'invalid_configuration', path });
+  return configuration;
+}
+
+// Source: js/stage-a-reader.js
+// Stage A never changes reader-facing configuration; a bad Media snapshot
+// falls back to a validated on-device snapshot or to the app configuration.
+async function readStageAProductConfiguration({ source, storage = null, cacheKey = 'mygita-product-config', verifySnapshot = verifyStageAProductSnapshot, validateSnapshot = null } = {}) {
+  try {
+    const catalog = await source.loadCatalog();
+    if (!catalog.product_config) return { status: 'legacy', readerAuthority: 'app', snapshot: null };
+    const snapshot = await source.stageProductConfiguration(catalog);
+    const diagnostics = validateSnapshot ? await validateSnapshot(snapshot) : [];
+    source.productConfiguration = snapshot;
+    try { storage?.setItem(cacheKey, JSON.stringify({ catalog: snapshot.catalog, files: [...snapshot.files] })); } catch (_) {}
+    return { status: 'fresh', readerAuthority: 'app', snapshot, diagnostics };
+  } catch (error) {
+    if (error?.code === 'KIT_UPDATE_REQUIRED') throw error;
+    try {
+      const saved = JSON.parse(storage?.getItem(cacheKey) || 'null');
+      if (saved && Array.isArray(saved.files)) {
+        const snapshot = await verifySnapshot({ catalog: saved.catalog, files: new Map(saved.files) });
+        source.productConfiguration = snapshot;
+        return { status: 'cached', readerAuthority: 'app', snapshot, error };
+      }
+    } catch (_) {}
+    return { status: 'app-fallback', readerAuthority: 'app', snapshot: null, error };
+  }
+}
+
+// Compare structural data only. Localized names intentionally remain outside
+// the comparison while app-owned values control Stage A's reader experience.
+function compareStageAStructure(snapshot, products = []) {
+  const config = snapshot?.catalog?.product_config; const files = snapshot?.files;
+  if (!config || !(files instanceof Map)) return [];
+  const rows = (name) => parseCollectionTable(files.get(config[name].path), STAGE_A_REGISTRY_HEADERS[name], config[name].path).rows;
+  const mediaProducts = rows('products'); const links = rows('product_books'); const experiences = rows('book_experiences'); const problems = [];
+  const add = (productId, field, message) => problems.push({ product_id: productId, field, message });
+  const sorted = (values) => [...values].sort().join(',');
+  for (const [index, product] of products.entries()) {
+    if (!product.config) continue;
+    const row = mediaProducts.find((item) => item.product_id === product.id);
+    if (!row) { add(product.id, 'product_id', 'Product is missing in Media.'); continue; }
+    if (row.enabled !== 'true' || Number(row.order) !== Number(product.order || index + 1)) add(product.id, 'order', 'Product availability or order differs.');
+    const langs = product.config.languages || {};
+    if (row.source_language !== langs.source || row.default_content_language !== langs.defaultContent || sorted(String(row.content_languages || '').split(',').filter(Boolean)) !== sorted(langs.content || [])) add(product.id, 'languages', 'Product languages differ.');
+    if (row.default_experience_id !== (product.config.defaultExperience || '') || row.journey_experience_id !== (product.config.journeyExperience || '')) add(product.id, 'defaults', 'Default or journey experience differs.');
+    const appExperiences = product.config.experiences || [];
+    const appBooks = [...new Set(appExperiences.flatMap((experience) => experience.bookIds?.length ? experience.bookIds : [experience.bookId].filter(Boolean)))];
+    const mediaBooks = links.filter((link) => link.product_id === product.id && link.enabled === 'true').map((link) => link.book_id);
+    if (sorted(appBooks) !== sorted(mediaBooks)) add(product.id, 'books', 'Product books differ.');
+    for (const experience of appExperiences) for (const book of experience.bookIds?.length ? experience.bookIds : [experience.bookId].filter(Boolean)) {
+      const match = experiences.find((entry) => entry.book_id === book && entry.experience_id === experience.id);
+      if (!match || match.enabled !== 'true') add(product.id, 'experience_id', `Experience ${book}/${experience.id} differs.`);
+      else if (match.template_id !== experience.renderer) add(product.id, 'template_id', `Template for ${book}/${experience.id} differs.`);
+    }
+    for (const book of mediaBooks) {
+      const expected = appExperiences.filter((experience) => (experience.bookIds?.length ? experience.bookIds : [experience.bookId]).includes(book)).map((experience) => experience.id);
+      const actual = experiences.filter((entry) => entry.book_id === book && entry.enabled === 'true').sort((left, right) => Number(left.order) - Number(right.order)).map((entry) => entry.experience_id);
+      if (expected.join(',') !== actual.join(',')) add(product.id, 'experience_id', `Experience selection or order for ${book} differs.`);
+    }
+    for (const prefix of ['default', 'journey']) {
+      const selected = appExperiences.find((experience) => experience.id === product.config[`${prefix}Experience`]);
+      const book = selected?.bookId || selected?.bookIds?.[0] || '';
+      if (row[`${prefix}_book_id`] !== book) add(product.id, 'defaults', `${prefix} book differs.`);
+    }
+  }
+  for (const row of mediaProducts.filter((entry) => entry.enabled === 'true')) if (!products.some((product) => product.id === row.product_id && product.config)) add(row.product_id, 'product_id', 'Media product is missing in app configuration.');
+  return problems;
+}
+
+function stageAStable(value) {
+  if (Array.isArray(value)) return value.map(stageAStable);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.keys(value).sort().map((key) => [key, stageAStable(value[key])]));
+}
+async function stageAReaderHash(text) {
+  if (!globalThis.crypto?.subtle) throw new Error('SHA-256 is unavailable.');
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('');
+}
+async function compareStageAExperienceConfigurations({ snapshot, products = [], source, readAppText = null, bookId = null }) {
+  const config = snapshot?.catalog?.product_config; if (!config || !source) return [];
+  const read = (name) => parseCollectionTable(snapshot.files.get(config[name].path), STAGE_A_REGISTRY_HEADERS[name], config[name].path).rows;
+  const links = read('product_books'); const experiences = read('book_experiences'); const diagnostics = [];
+  for (const link of links.filter((entry) => entry.enabled === 'true' && (!bookId || entry.book_id === bookId))) {
+    const product = products.find((entry) => entry.id === link.product_id && entry.config);
+    if (!product) continue;
+    for (const entry of experiences.filter((row) => row.book_id === link.book_id && row.enabled === 'true')) {
+      const summary = (product.config.experiences || []).find((item) => item.id === entry.experience_id);
+      if (!summary || !(summary.bookIds?.length ? summary.bookIds : [summary.bookId]).includes(link.book_id)) continue;
+      const detailsPath = `data/experiences/${entry.experience_id}/experience.json`;
+      let appText = product.productText?.[detailsPath] || globalThis.__MYGITA_PRODUCT_TEXT__?.[product.id]?.[detailsPath];
+      if (!appText && readAppText) try { appText = await readAppText(product, detailsPath); } catch (_) {}
+      if (!appText) { diagnostics.push({ product_id: product.id, book_id: link.book_id, experience_id: entry.experience_id, field: 'app_configuration', message: 'App experience configuration is unavailable for parity.' }); continue; }
+      try {
+        const raw = JSON.parse(appText);
+        const manifest = await source.loadBook(link.book_id);
+        const reference = snapshot.catalog.books?.find((book) => book.book_id === link.book_id);
+        if (!reference?.manifest || !reference.manifest_hash) throw new Error('Book manifest is not declared in the catalog.');
+        const manifestText = source.manifestTexts?.get(link.book_id) ?? await source.readText(reference.manifest);
+        if (await stageAReaderHash(manifestText) !== reference.manifest_hash || JSON.stringify(stageAStable(JSON.parse(manifestText))) !== JSON.stringify(stageAStable(manifest))) throw new Error('Book manifest hash does not match the catalog.');
+        const path = manifest.experiences.find((item) => typeof item === 'object' && item.id === entry.experience_id)?.configuration;
+        const declared = manifest.files.find((item) => typeof item === 'object' && item.path === path);
+        if (!path || !declared?.hash) throw new Error('Experience configuration is not declared in the book manifest.');
+        const text = await source.readText(path);
+        if (await stageAReaderHash(text) !== declared.hash) throw new Error('Experience configuration hash does not match its manifest.');
+        const actual = validateStageAExperienceShape(JSON.parse(text), path);
+        const expected = { id: raw.id, schemaVersion: raw.schemaVersion, verseCollection: raw.verseCollections?.includes(link.book_id) ? link.book_id : raw.verseCollection, languages: raw.languages, bindings: raw.bindings || {}, fallbacks: raw.fallbacks || {}, resources: { ...(raw.resources || {}), ...(raw.collectionResources?.[link.book_id] || {}) }, presentation: Object.fromEntries(['textAlignment', 'panels'].filter((key) => summary[key] !== undefined).map((key) => [key, summary[key]])) };
+        for (const field of Object.keys(expected)) {
+          let candidate = actual[field] ?? (['bindings', 'fallbacks', 'resources', 'presentation'].includes(field) ? {} : undefined);
+          let expectedValue = expected[field];
+          if (field === 'presentation') {
+            candidate = { ...candidate, ...(candidate.panels ? { panels: normalizePanels(candidate.panels) } : {}) };
+            expectedValue = { ...expectedValue, ...(expectedValue.panels ? { panels: normalizePanels(expectedValue.panels) } : {}) };
+          }
+          if (JSON.stringify(stageAStable(expectedValue)) !== JSON.stringify(stageAStable(candidate))) diagnostics.push({ product_id: product.id, book_id: link.book_id, experience_id: entry.experience_id, field, message: `Experience ${field} differs from app configuration.` });
+        }
+      } catch (error) { diagnostics.push({ product_id: product.id, book_id: link.book_id, experience_id: entry.experience_id, field: 'configuration', message: error.message }); }
+    }
+  }
+  return diagnostics;
 }
 
 // Source: js/player/navigation-views.js
@@ -5245,7 +5546,9 @@ const pwa = new PwaManager({
   appVersion,
   namespace: platformId,
   onEvent: (name, details) => emitEvent(name, { details, profile: state.activeProfile }),
-  onInstalled: (version) => versionHistoryStore.recordInstalled(version)
+  onInstalled: (version) => versionHistoryStore.recordInstalled(version),
+  checkRequiredUpdate: () => verifyFreshCompatibleCatalog({ rootUrl: appConfig.media?.remoteRoot, catalogPath: appConfig.media?.catalog }),
+  onRequiredUpdateCleared: () => location.reload()
 });
 const aboutDialog = new AboutDialog({ version: appVersion, translate, historyStore: versionHistoryStore, branding: appConfig.branding || distribution().branding });
 const profileUI = new ProfileUI({
@@ -5306,11 +5609,54 @@ function syncAnalyticsIdentity(profile) {
   googleAnalyticsAdapter.setProfileIdentity(analyticsPid);
 }
 
+const stageAInspections = new WeakMap();
+function scheduleStageAInspection(bookId = '') {
+  const source = collectionSource.mediaSource;
+  if (!source) return;
+  let inspection = stageAInspections.get(source);
+  if (!inspection) {
+    inspection = { books: new Set(), promise: null };
+    inspection.promise = new Promise((resolve) => requestAnimationFrame(() => setTimeout(async () => {
+      let storage = null; try { storage = globalThis.localStorage; } catch (_) {}
+      const key = `${platformId}-stage-a-config:${source.label}`;
+      try {
+        const result = await readStageAProductConfiguration({ source, storage, cacheKey: key });
+        const parity = result.snapshot ? compareStageAStructure(result.snapshot, products) : [];
+        globalThis.__MYGITA_STAGE_A_DIAGNOSTICS__ = { status: result.status, parity };
+        if (result.error || parity.length) console.warn('Media product configuration diagnostic:', result.error?.message || parity);
+        resolve(result);
+      } catch (error) {
+        if (error?.code === 'KIT_UPDATE_REQUIRED') { pwa.requireUpdate(error.minimumKitVersion); showOnly('required-update'); }
+        else console.warn('Media product configuration unavailable:', error);
+        resolve(null);
+      }
+    }, 0)));
+    stageAInspections.set(source, inspection);
+  }
+  if (!bookId || inspection.books.has(bookId)) return;
+  inspection.books.add(bookId);
+  inspection.promise.then((result) => {
+    if (!result?.snapshot || result.status !== 'fresh') return;
+    requestAnimationFrame(() => setTimeout(async () => {
+      const readAppText = async (product, path) => {
+        if (!product.path || location.protocol === 'file:') return '';
+        const response = await fetch(`products/${product.path}/${path}`, { cache: 'default' });
+        if (!response.ok) throw new Error(`App configuration unavailable: ${path}`);
+        return response.text();
+      };
+      const details = await compareStageAExperienceConfigurations({ snapshot: result.snapshot, products, source, readAppText, bookId });
+      const current = globalThis.__MYGITA_STAGE_A_DIAGNOSTICS__;
+      if (current) { current.parity.push(...details); current.checkedBooks ||= []; current.checkedBooks.push(bookId); }
+      if (details.length) console.warn('Media experience configuration diagnostic:', details);
+    }, 0));
+  });
+}
 function showOnly(id) {
   if (pwa.requiredUpdate) id = 'required-update';
   ['profile-setup', 'profile-selection', 'diksoochi', 'journey-details', 'loading', 'error', 'data-chooser', 'required-update', 'app'].forEach((name) => {
     document.getElementById(name).hidden = name !== id;
   });
+  if (id === 'diksoochi' || id === 'app') scheduleStageAInspection(id === 'app' ? (state.dataset?.contentSource?.bookId || state.collectionId || '') : '');
 }
 
 function visibleView() {
@@ -7091,7 +7437,7 @@ renderExperienceCards();
 renderProductPills();
 bindEvents();
 versionHistoryStore.recordSeen(appVersion).catch(() => {});
-if (pwa.restoreRequiredUpdate()) showOnly('required-update');
+if (pwa.restoreRequiredUpdate()) { showOnly('required-update'); pwa.recheckRequiredUpdate(); }
 pwa.start();
 checkPlayerVersion().then(async (current) => {
   if (!current) return;

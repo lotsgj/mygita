@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import vm from 'node:vm';
+import { webcrypto } from 'node:crypto';
 import * as contentKit from '../../js/content-kit.js';
 import { CONTENT_KIT_BUNDLE, buildContentKit } from '../../scripts/build-content-kit.mjs';
 
@@ -11,7 +12,7 @@ const mediaRoot = process.env.MYGITA_MEDIA_ROOT || path.resolve(engineRoot, '../
 const committed = await readFile(path.join(engineRoot, CONTENT_KIT_BUNDLE), 'utf8');
 
 function loadBundle() {
-  const context = { URL };
+  const context = { URL, TextEncoder, crypto: webcrypto };
   context.globalThis = context;
   vm.runInNewContext(committed, context);
   return context.MyGitaContentKit;

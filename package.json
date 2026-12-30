@@ -19,6 +19,7 @@
     "test:regression": "node engine/scripts/run-regression.mjs",
     "test:docs-browser": "node engine/tests/browser/docs.cjs",
     "test:platform-browser": "node engine/tests/browser/platform.cjs",
+    "test:stage-a-browser": "node engine/tests/browser/stage-a-browser.cjs",
     "test:navigation-browser": "node engine/tests/browser/navigation-views.cjs",
     "test:events": "node --test engine/tests/unit/event-bus.test.mjs",
     "test:gita": "node --test products/gita/tests/contract/*.test.mjs",

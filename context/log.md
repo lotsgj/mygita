@@ -207,3 +207,28 @@ Tests: full `pnpm run test:regression` passed against clean Media `979ad1f2c47c3
 Changed: browser harnesses normalize `MYGITA_MEDIA_ROOT` before containment checks; a unit test covers CI-style `..`, relative and default paths.
 Tests: full `pnpm run test:regression` passed with `MYGITA_MEDIA_ROOT="$PWD/../media"` against clean Media `979ad1f2c47c3113a953cc66ead5340b908fdaab`, including the platform browser check that failed in Actions run `52494518091`.
 
+## 2026-12-29 · Codex · S-25 · Review and staging decisions
+Changed: record Claude's review and user-approved app-first releases, unchanged MA-31 views, stage A/B/C plan, field inventory, Sukta ambiguity, Kit minimum and update-bridge checks; describe MA-29 in S-23 and update Sampada.
+Review: stage A wire contract is the next deliverable for Claude and user before code; field ownership, offline bootstrap and performance threshold are proposals awaiting review. No runtime or Media changes.
+
+## 2026-12-29 · Codex · S-25 · Stage A contract draft
+Changed: propose Media product/book/experience registries, localization, template bindings, Kit APIs/plans, old/new compatibility and app-first rollout in `context/features/25-stage-a-contract.md`, with explicit review questions and a Claude handoff.
+Review: draft only; Claude and user approval required before implementation. No runtime or Media changes.
+
+## 2026-12-29 · Codex · S-25 · Stage A review revision
+Changed: incorporate Claude's review and user decisions into the stage A contract and S-25, including names-only editing, hash-first metadata, per-book configs, parity and update/rollback gates; ADR-008 records app-first releases.
+Review: staged-plan details, older installs, rollback rehearsal and B field placement remain open. No runtime, Media, Admin or release changes.
+
+## 2026-12-29 · Codex · S-25 · Reviewed stage A release plan
+Changed: recorded steps 0–5, the explicit-minimum safeguard, Kit freeze, unsupported older installs and corrective-app recovery; ADR-009 clarifies ADR-008.
+Review: documentation only; implementation, device rehearsal and separately authorized releases remain outstanding.
+
+
+## W-0039 · 2026-12-30 · Codex · S-25 · Stage A app/Kit checkpoint
+Changed: local Kit `4.20261230-073717`, root-hash registry and configuration validation, staged name plans, background parity/cache fallback and mandatory-update recovery; added subset and Stage A browser checks.
+Tests: full MyGita regression passed against clean Media `c33b497`; existing Media Admin source/edit/browser suites passed using an isolated copy. Claude staged Media/Admin, joint verification and installed-device rehearsal remain.
+
+- 2026-12-30 · S-25 W-0039: addressed Claude’s Stage A review: offline clearing of already-satisfied required updates, independent book staging when product metadata fails, normalized panel parity, per-book deferred manifest checks, and deduplicated registry diagnostics. Kit candidate `4.20261230-083632`; joint regression and release remain pending.
+
+## W-0039 · 2026-12-30 · Codex · S-25 · Stage A joint local checkpoint
+Tests: full app regression passed on isolated Media `c207feddbe2b5320b149b9310b36779130cb3d63`; actual structural and configuration parity empty across two products, three books and six combinations. Claude reports Media and Admin tests passing on Admin `e76fd536c421877a97a92905811a1b97653af932` with Kit `4.20261230-083632`. Sukta audio and one wrapping case lacked examples. App checkpoint is this commit; installed-device rehearsal and release remain pending.

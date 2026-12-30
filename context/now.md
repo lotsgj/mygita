@@ -3,6 +3,7 @@
 ## Active
 | Work | Agent | S | Scope | Claimed paths | State |
 | --- | --- | --- | --- | --- | --- |
+| W-0039 | Codex | S-25 | Stage A Kit, reader support and required-update recovery | engine/js/, engine/tests/, context | joint local app regression and real Media parity passed with Media c207fed and Admin e76fd53; installed-device rehearsal and release pending |
 | W-0025 | Codex | S-24 | Gitajyoti-verified profile attachment and local profile projection | engine/js/profile-*, engine/js/player/, engine/player.html, tests, docs/design, context | checkpointed; browser/API acceptance remains |
 | W-0026 | Codex | S-24 | Browser regression reliability for Profile ID attachment | engine/tests/browser/platform.cjs, workflow, context | done; full browser, unit and contract regression passes |
 | W-0030 | Codex | S-23 | Contributor credits, Kit diagnostics, deck rendition and resolver indexes | engine/js/content-kit*.js, tests, docs/design, context | done; Media/Admin restamp and migration handed to Claude |
@@ -15,6 +16,11 @@
 - —
 
 ## Handoffs (last 5)
+- 2026-12-30 Codex → user/Claude: S-25 Stage A step 3: app checkpoint (this commit), Kit `4.20261230-083632`, Media `c207feddbe2b5320b149b9310b36779130cb3d63`, Admin `e76fd536c421877a97a92905811a1b97653af932`; full app regression and actual structural/configuration parity passed against isolated staged Media. Claude reports Media/Admin tests passing. Installed-device rehearsal and release remain pending; Kit is not yet frozen.
+- 2026-12-29 Codex → user/Claude: S-25 stage A now records the reviewed steps 0–5. Claude's explicit-minimum step precedes Media integration; after the Kit changes do not rebuild or push Media until it passes. Older installs are unsupported; recovery for already-blocked previous apps requires a corrective app. No implementation or release authorized by this documentation.
+- 2026-12-29 Codex → user/Claude: Stage A contract revised after Claude's review and user decisions: names only, root `{path, hash}` bootstrap, app authority/parity, per-book manifest-linked configurations, staged plans, explicit minimum and device/rollback gates; ADR-008 supersedes future Media-first ordering. No implementation authorized.
+- 2026-12-29 Codex → user/Claude: Stage A draft and review handoff are in `context/features/25-stage-a-contract.md`; review files, field mapping, localization, Kit APIs, old/new compatibility and app-first release before implementation. No code or Media migration is authorized by this draft.
+- 2026-12-29 Codex → user/Claude: S-25 incorporates the accepted review: app-first stage A/B/C releases, unchanged MA-31 subset views, explicit Media minimum and Sukta ambiguity. Stage A contract is the next deliverable for review before code; field ownership and offline baseline are proposals awaiting confirmation.
 - 2026-12-24 Codex → user/Claude: MA-31 follow-up is live in MyGita `1.45-1` (commit `7482798`, Actions `51534453874`); Kit remains `4.20261224-114818`. Media can proceed with the agreed staged navigation files. The optional publisher enhancement for undeclared files remains open.
 - 2026-12-24 Codex → user/Claude: MA-31 Kit `4.20261224-114818` and the compatible MyGita app are released in commit `bee7178` (Pages version `1.44-1`, Actions run `51526982448`). Claude can implement and verify the Media/Admin migration and coordinate Media publication; inventory generation raises the minimum Kit version.
 - 2026-12-05 Codex → user/Claude: MA-28 addition, Kit `4.20261205-145320`, exposes `checkMediaFileSize({ use, mimeType, sizeBytes })` and `describe().mediaFileSizeLimits`. Admin must apply `acharya-portrait` before staging; Media validator must determine uses from semantic references and check actual bytes, including portrait references. Do not classify only by folder. Both integrations and over-limit validator test remain with Claude.

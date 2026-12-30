@@ -73,6 +73,10 @@ jobs:
           MYGITA_REGRESSION_REPORT: test-results
         run: pnpm run test:platform-browser
 
+      - name: Run Stage A browser regression
+        timeout-minutes: 3
+        run: pnpm run test:stage-a-browser
+
       - name: Run Gita browser regression
         timeout-minutes: 8
         env:

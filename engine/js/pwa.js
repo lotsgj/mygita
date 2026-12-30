@@ -4,7 +4,7 @@ import { compareContentKitVersions } from './media-contract.js';
 const UPDATE_CHECK_INTERVAL_MS = 60_000;
 
 export class PwaManager {
-  constructor({ appVersion, namespace = 'verses', onEvent = () => {}, onInstalled = () => {}, now = () => Date.now(), updateCheckInterval = UPDATE_CHECK_INTERVAL_MS }) {
+  constructor({ appVersion, namespace = 'verses', onEvent = () => {}, onInstalled = () => {}, now = () => Date.now(), updateCheckInterval = UPDATE_CHECK_INTERVAL_MS, checkRequiredUpdate = null, onRequiredUpdateCleared = () => {} }) {
     this.appVersion = appVersion;
     this.registration = null;
     this.installPrompt = null;
@@ -19,6 +19,9 @@ export class PwaManager {
     this.lastUpdateCheckAt = 0;
     this.updateCheckPromise = null;
     this.requiredUpdate = false;
+    this.checkRequiredUpdate = checkRequiredUpdate;
+    this.onRequiredUpdateCleared = onRequiredUpdateCleared;
+    this.requiredUpdateCheckPromise = null;
     this.updateNotice = document.getElementById('pwa-update-notice');
     this.statusNotice = document.getElementById('pwa-status-notice');
     this.installButtons = Array.from(document.querySelectorAll('[data-install]'));
@@ -36,7 +39,7 @@ export class PwaManager {
       this.installButtons.forEach((button) => { button.hidden = true; });
     });
     window.addEventListener('pageshow', () => this.checkForUpdate());
-    window.addEventListener('online', () => { this.renderRequiredUpdate(); return this.checkForUpdate({ force: true }); });
+    window.addEventListener('online', () => { this.renderRequiredUpdate(); this.recheckRequiredUpdate(); return this.checkForUpdate({ force: true }); });
     window.addEventListener('offline', () => this.renderRequiredUpdate());
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') this.checkForUpdate();
@@ -86,11 +89,27 @@ export class PwaManager {
     try {
       const minimum = localStorage.getItem(`${this.namespace}-required-kit`);
       if (!minimum) return false;
-      if (compareContentKitVersions(minimum, CONTENT_KIT_V4_VERSION) <= 0) { localStorage.removeItem(`${this.namespace}-required-kit`); return false; }
+      if (compareContentKitVersions(minimum, CONTENT_KIT_V4_VERSION) <= 0) { localStorage.removeItem(`${this.namespace}-required-kit`); this.requiredUpdate = false; return false; }
       this.requiredUpdate = true;
       this.renderRequiredUpdate();
       return true;
     } catch (_) { return false; }
+  }
+
+  async recheckRequiredUpdate() {
+    if (!this.requiredUpdate || navigator.onLine === false || !this.checkRequiredUpdate) return false;
+    if (this.requiredUpdateCheckPromise) return this.requiredUpdateCheckPromise;
+    this.requiredUpdateCheckPromise = (async () => {
+      try {
+        if (await this.checkRequiredUpdate() !== true) return false;
+        try { localStorage.removeItem(`${this.namespace}-required-kit`); } catch (_) { return false; }
+        this.requiredUpdate = false;
+        this.onRequiredUpdateCleared();
+        return true;
+      } catch (_) { return false; }
+      finally { this.requiredUpdateCheckPromise = null; }
+    })();
+    return this.requiredUpdateCheckPromise;
   }
 
   renderRequiredUpdate(message = '') {
@@ -100,6 +119,7 @@ export class PwaManager {
 
   async retryRequiredUpdate() {
     if (navigator.onLine === false) { this.renderRequiredUpdate(); return; }
+    if (await this.recheckRequiredUpdate()) return;
     await this.checkForUpdate({ force: true });
     if (this.registration?.waiting) this.applyUpdate();
     else this.renderRequiredUpdate('Update is not ready yet. Please try again.');

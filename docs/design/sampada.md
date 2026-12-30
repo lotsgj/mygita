@@ -12,6 +12,16 @@ Sampada keeps both future possibilities and completed enhancements. Items retain
 
 ## To unfold
 
+### 25. Product–book–experience–shloka model
+
+**Status:** To unfold
+
+**Tag:** Major
+
+Let a product contain selectable books, each a container of related subject content, such as Bhagavad Gita or Ganesha Atharva. Each book supports experiences that combine a generic player with content bindings and present its content in panels. An experience's canonical sequence defines its available shlokas; each navigation view selects, orders and groups any subset without repeating a SID. Home presents product → book → experience. Product “Gitaverse” and book “Bhagavad Gita” are editable localized display names; existing IDs remain unchanged.
+
+Plan three separately released stages: Media-owned product, book and experience configuration with no visible reader change; Home, links and progress migration; then view coverage, offline readiness and safe shared-content editing. MyGita owns reusable players. Agree the stage A contract with Claude before implementation; release the compatible app before raising Media's minimum Kit version. This builds on items 17, 19 and 23.
+
 ### 24. Gitajyoti profile attachment
 
 **Status:** To unfold

@@ -17,6 +17,7 @@ Updated 2026-11-09 · Codex · Sampada: docs/design/sampada.md §23 · ADR: 007
 - [x] Acharya portrait contributor contract — W-0027
 
 ## Open
+- MA-29 · asked · Experience-driven content coverage and safe multi-item editing: compare a selected experience/view sequence with collection items, distinguish shloka-specific items from fallbacks, and plan adding, removing and reordering multiple items per SID with their composition references. Decide composition authority and semantic asset-size use; coordinate with S-25 stage C. No implementation or contract is implied by this entry.
 - MA-31 · accepted · Gita Sara navigation views: chapter-wise and Tattvamasi-wise, over the same book content and existing experience sequence. Kit and app deployed in `bee7178`; Claude's Media/Admin implementation remains — W-0036.
 - MA-31 follow-up · accepted · Early text and navigation-list fixes deployed in `7482798` as MyGita `1.45-1`. The optional publisher enhancement for previously undeclared files remains open — W-0037.
 - MA-30 · accepted · App-only source reference captions use the specified first-line split rule across players and Journey; local Gita/Sukta browser, unit and contract checks pass. Commit and release pending — W-0035.
