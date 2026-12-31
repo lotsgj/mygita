@@ -3,6 +3,19 @@ import { parseCollectionTable } from './player/collection-data.js';
 import { STAGE_A_REGISTRY_HEADERS, validateStageAExperienceShape } from './stage-a-registry.js';
 import { verifyStageAProductSnapshot } from './media-source.js';
 
+// Only remote sources can restore a saved catalog. A selected local folder must
+// always be read anew so edits in Media Admin are not masked by a same-name cache.
+export async function readCachedStageAProductConfiguration({ source, storage = null, cacheKey = 'mygita-product-config', verifySnapshot = verifyStageAProductSnapshot } = {}) {
+  if (typeof source?.restoreProductConfiguration !== 'function') return null;
+  try {
+    const saved = JSON.parse(storage?.getItem(cacheKey) || 'null');
+    if (!saved || !Array.isArray(saved.files)) return null;
+    const snapshot = await verifySnapshot({ catalog: saved.catalog, files: new Map(saved.files) });
+    if (!source.restoreProductConfiguration(snapshot)) return null;
+    return { status: 'cached', readerAuthority: 'app', snapshot };
+  } catch (_) { return null; }
+}
+
 // Stage A never changes reader-facing configuration; a bad Media snapshot
 // falls back to a validated on-device snapshot or to the app configuration.
 export async function readStageAProductConfiguration({ source, storage = null, cacheKey = 'mygita-product-config', verifySnapshot = verifyStageAProductSnapshot, validateSnapshot = null } = {}) {

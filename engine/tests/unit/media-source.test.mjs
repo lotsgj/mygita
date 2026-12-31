@@ -265,3 +265,36 @@ test('invalid product metadata does not block an independent book update', async
   assert.equal(source.catalog.books[0].manifest_hash, 'e'.repeat(64));
   assert.equal(source.catalog.product_config.product_names.en.hash, 'b'.repeat(64));
 });
+
+test('product registry files are fetched concurrently before validation', async () => {
+  const { createHash } = await import('node:crypto');
+  const text = { 'registry/a.csv':'alpha', 'registry/b.csv':'beta' };
+  const ref = (path) => ({ path, hash:createHash('sha256').update(text[path]).digest('hex') });
+  const root = structuredClone(catalog);
+  root.mounts.push({ mount_id:'registry', prefix:'registry/', remote:'https://media.example/', local:'media', inventories:[{id:'r',path:'files.json',hash:'d'.repeat(64)}] });
+  root.product_config = { schema_version:1, a:ref('registry/a.csv'), b:ref('registry/b.csv') };
+  const started=[]; let release; const gate = new Promise((resolve)=>{release=resolve});
+  const source = new RemoteMediaSource({rootUrl:'https://catalog.example/',validateProductConfiguration:async()=>({blocking:[],warnings:[]}),fetchImpl:async(url)=>{const name=new URL(url).pathname.slice(1);started.push(name);await gate;return {ok:true,text:async()=>text[name]};}});
+  const pending=source.stageProductConfiguration(normalizeMediaCatalog(root,{catalogRoot:'https://catalog.example/'}));
+  await new Promise((resolve)=>setTimeout(resolve,20));
+  try { assert.deepEqual(started.sort(),['registry/a.csv','registry/b.csv']); } finally { release(); }
+  const snapshot=await pending; assert.equal(snapshot.files.size,2);
+});
+
+test('background checks detect an unopened book by catalog hash without fetching its manifest', async () => {
+  const old = structuredClone(catalog); const fresh = structuredClone(catalog);
+  fresh.books[0].manifest_hash = 'e'.repeat(64);
+  let reads = 0; const requests = [];
+  const source = new RemoteMediaSource({ rootUrl: 'https://catalog.example/', fetchImpl: async (url) => {
+    requests.push(new URL(url).pathname);
+    if (new URL(url).pathname !== '/catalog.json') throw new Error('Unexpected unopened book request');
+    return { ok: true, text: async () => JSON.stringify(++reads === 1 ? old : fresh) };
+  } });
+  await source.loadCatalog();
+  const result = await source.checkForUpdates([]);
+  assert.equal(result.changed, true);
+  assert.deepEqual(result.books, ['bhagavad-gita']);
+  assert.deepEqual(requests, ['/catalog.json', '/catalog.json']);
+  assert.equal(source.applyPendingUpdate(), true);
+  assert.equal(source.catalog.books[0].manifest_hash, 'e'.repeat(64));
+});

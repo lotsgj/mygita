@@ -1,0 +1,86 @@
+{
+  "content_version": "2026.11.08.1",
+  "updated_at": "2026-12-30T03:04:38.605Z",
+  "mounts": [
+    {
+      "mount_id": "media",
+      "remote": "https://media.gitajyoti.org/",
+      "local": "media",
+      "inventories": [
+        {
+          "id": "all",
+          "path": "files.json",
+          "hash": "b0f59a42c75a40ffa5bfe0cd24332f13539c59cc1e6fb644af086b3eb636efe9"
+        }
+      ]
+    }
+  ],
+  "books": [
+    {
+      "book_id": "ganesha-atharva",
+      "manifest": "book/ganesha-atharva/manifest.json",
+      "manifest_hash": "100f32e0a0dbbd5b8baf83e024933610d86f5ebec00dcfb965e010f38d93ec4f"
+    }
+  ],
+  "registries": {
+    "languages": "registry/languages.csv",
+    "contributors": "registry/contributors.csv",
+    "cue_purposes": "registry/cue-purposes.csv"
+  },
+  "product_config": {
+    "schema_version": 2,
+    "products": {
+      "path": "registry/products.csv",
+      "hash": "c514951113b0fdc42583fe8c4d951e25f711decd76c2903b90b80968574c97e7"
+    },
+    "product_books": {
+      "path": "registry/product-books.csv",
+      "hash": "00d01ae438ae511c9ea7f927a0bad952720a16250208754be3465aa03c841a7e"
+    },
+    "book_experiences": {
+      "path": "registry/book-experiences.csv",
+      "hash": "d196fcc6a6cd9a74916c698b689028495747b5e792a6d158173343a7f7a48923"
+    },
+    "product_names": {
+      "en": {
+        "path": "registry/products_en.csv",
+        "hash": "c9b87638c067ed202fc474d720eecda6754c4aedbadabacbb9d87f409fc7b8a5"
+      },
+      "kn": {
+        "path": "registry/products_kn.csv",
+        "hash": "7f89672d0ae12459ee9dc3058be6d476aae3f8e1d675f329ba558de369c4b784"
+      }
+    },
+    "book_names": {
+      "en": {
+        "path": "registry/books_en.csv",
+        "hash": "be73a45f5b6b7474092c02aad56ed7f495055930bc79165129f98218a714c71a"
+      },
+      "kn": {
+        "path": "registry/books_kn.csv",
+        "hash": "b427b0c37925061cee0101a7d2b925666e3db991c579950739117d9fb84dacf0"
+      },
+      "sa": {
+        "path": "registry/books_sa.csv",
+        "hash": "f4e645ce557a0f1688218d4819cc180fe58e749c9bb3181c4d30a6964f1e4720"
+      }
+    },
+    "experience_names": {
+      "en": {
+        "path": "registry/experiences_en.csv",
+        "hash": "acb041edfcd6b578b0a7aa7dfd56b4a1dc7ed7e60389735a7cf22c8cbaee6588"
+      },
+      "kn": {
+        "path": "registry/experiences_kn.csv",
+        "hash": "d49fbebd01ff731fd8cabeaa7bc0636c5a0ba1a4e7a10930f3fbf969724ee855"
+      }
+    },
+    "card_image_hashes": {},
+    "product_book_experiences": {
+      "path": "registry/product-book-experiences.csv",
+      "hash": "96b8668d00db77d4632a2f4e0605183722824c39c98dc976aeac5a677929f9f0"
+    }
+  },
+  "content_kit_version": "4.20261230-083632",
+  "minimum_kit_version": "4.20261224-114818"
+}

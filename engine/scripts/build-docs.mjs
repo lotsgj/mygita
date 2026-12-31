@@ -8,6 +8,7 @@ const enginePath = (relative) => path.join(engineRoot, relative);
 const markedSource = await readFile(enginePath('js/vendor/marked.esm.js'), 'utf8');
 const sources = [
   'js/version-history.js',
+  'js/stage-b-history.js',
   'js/profile-store.js',
   'js/profile-ui.js',
   'js/events/event-schema.js',

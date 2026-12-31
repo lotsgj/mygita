@@ -32,6 +32,8 @@ Gitajyoti owns learner registration and the canonical Crockford Base32 Profile I
 
 The initial implementation now has a lazy API provider/repository boundary, canonical string PIDs in local state, and a read-only Profile ID panel. Focused regressions cover session attachment, DOB verification, direct verification without a duplicate lookup, offline local reuse, and privacy-safe event handling. Full browser acceptance and deployed API verification remain before this item can move to Done.
 
+An exactly matching same-device session can attach the incoming profile behind a setup message; otherwise attachment requires verification. The local profile projection retains invitation connections and may store an API-supplied `analytics_pid`, which is sent to configured analytics providers only when analytics is enabled. The canonical Profile ID is not sent to those providers. Live API, device and installed-PWA acceptance remain outstanding.
+
 ### 22. Deterministic analytics integration tests
 
 **Status:** To unfold
@@ -39,6 +41,8 @@ The initial implementation now has a lazy API provider/repository boundary, cano
 **Tag:** Minor
 
 Keep browser regression independent of live Microsoft Clarity and Google Analytics script availability. Intercept their external scripts with deterministic local no-op test adapters while continuing to verify MyGita's analytics event mapping, privacy projection and provider adapters through automated unit and integration tests.
+
+The platform, Gita and Sukta browser fixtures now isolate third-party analytics, and their CI steps have bounded runtimes. Continue to verify the event and provider contracts independently of live vendor scripts.
 
 Consider a separate non-blocking live-provider smoke check for detecting upstream integration changes. A failure or exception inside a live third-party analytics script should be reported for investigation without blocking an otherwise verified MyGita build and deployment.
 
@@ -70,15 +74,15 @@ Deliver this only after the new MyGita PWA and scripture-organized media paths a
 
 **Tag:** Major
 
-Move canonical verse masters, questions, experience associations and reusable media to the independently deployed `media.gitajyoti.org` catalog so content can evolve without requiring a MyGita PWA release. Keep stable product configuration, branding and renderer behavior in MyGita, and preserve the normalized player model across bundled, remote and local-folder sources.
+Move canonical verse masters, questions, experience associations and reusable media to the independently deployed `media.gitajyoti.org` catalog so content can evolve without requiring a MyGita PWA release. Product and experience configuration currently resides in MyGita; item 25 explores moving their content configuration into Media. Preserve the normalized player model across remote and local-folder sources.
 
 The reading boundary is delivered locally: the media repository has validated Bhagavad Gita, Ganesha Atharva and Purusha Sukta books; MyGita retains only product/experience configuration and platform assets; and all scripture masters, registries, associations, chapter icons, questions and binary media resolve from media. An executable audit covers all current Gita experiences and both Sukta collections without bundled scripture fallback. File mode selects media once, web/PWA uses the configured remote root, used content is cached progressively, and runtime source diagnostics expose the active book and content version.
 
-Content-Kit 3 Tranche 1 now supplies the editor-facing contract: deterministic major/generated-minor identity, split-ready mount inventories, explicit per-file contracts and field types, separate collection nodes, complete semantic-tree coverage, and one forward/reverse reference graph with pure transaction-plan shapes. Media Admin can begin against this stable read-only contract. Tranche 2 remains to complete writable plan execution, multi-mount publication, retiring-path grace periods, and the MyGita runtime/PWA inventory cutover.
+Content-Kit 4 is active after the coordinated Media and MyGita cutover. It supplies explicit contracts, variants and file inventory, reference and usage queries, mutation plans and publication previews. Media Admin and Media own their local editing and publication workflows; MyGita owns the shared Kit. Multi-mount publishing and retiring-path behavior still need their own verification before being treated as complete.
 
 Startup loading now checks the root catalog once per app opening rather than on a timer, shares parsed book registries and verse masters across experiences during that session, and lets ordinary verse experiences display canonical text before audio and visual metadata finish hydrating. Reopening the app performs the next catalog check; explicitly changing or refreshing the media source clears the session cache.
 
-Remaining work is to deploy and observe the media-only build, add the source diagnostics to Clarity, and design writable media authoring/publishing with conflict protection. The old product-data editor is intentionally unavailable until that workflow exists.
+The service worker can retain the last valid Media catalog for offline reopening; cached or downloaded content is available subject to what the device has stored. The player also detects an incompatible Media minimum Kit version and presents a persistent required-update flow with offline and retry feedback. Installed-device cold-start and required-update behavior still need end-to-end verification. Media Admin's local editing and publishing workflows are separate from the playback-only app; broader conflict protection and source diagnostics remain to be assessed.
 
 ### 17. MyGita app-brand and product transition
 
@@ -288,6 +292,8 @@ The reviewed visual direction is retained in `x/notes/`: it demonstrates both di
 Content-Kit 4 replaces language-specific filename and column conventions with explicit, contract-driven content variants. Each collection exposes independently dimensioned parts—such as recordings, images, metadata and questions—using semantic attributes including ordered languages, voice, mode and theme. Format and quality are selectable renditions of the same semantic content. MyGita and Media Admin share one deterministic resolver, coverage model and mutation-plan contract.
 
 CK4 is active in MyGita and Media locally and remotely. All Media books expose canonical registries; Media Admin receives validator-ready vocabularies and labels; every Gita and Sukta experience resolves through binding slots; usage queries protect referenced collections; and mutation builders preview item, variant, default and collection changes through an isolated snapshot and publisher. Renderer-facing files under `runtime/` remain generated and read-only. The coordinated cutover published Media first and MyGita second, and the exact MyGita deployment commit passed GitHub Actions.
+
+Subsequent Kit updates add chapter registries and localized chapter names, field descriptions and required flags for editors, separate blank-item coverage, contributor portrait rules, and shared file-size checks. Media and Media Admin adopted the size policy; further experience-driven coverage and coordinated media-item plans are under review as MA-29. Item 25 explores a broader product/book/experience contract and does not change the completed status of this initial Kit delivery.
 
 ### 18. Installed-PWA foreground update check
 

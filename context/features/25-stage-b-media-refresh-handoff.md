@@ -1,0 +1,9 @@
+# S-25 Stage B — W-0048 Media refresh handoff
+
+**Review requested.** App working tree based on `cb5442f88a164b2728f3d16afc35f87d49a4da2d`; changes are local, with no commit, push or release. Media and Media Admin were not modified.
+
+- Cached startup still opens from the validated saved snapshot. A background check detects changed settings and every book via catalog manifest hashes; unopened books are not downloaded merely to compare them. It stores the updated validated catalog/configuration for the next launch. Home applies the staged result; a reader keeps its current snapshot across verse navigation and applies the pending catalog and projection when leaving, including Contents switches. This resolves S25-13.
+- Browser coverage exercises immediate Home settings refresh and next → Home; a hidden saved experience on repeated reopen; and changed verse text using hash-specific old/new responses, with repeated reopen. An additional unit test checks unopened books are not fetched. Full app regression passed against clean Media v1 `ab497878c10aff9a7ac33b2e08972d57193fc291` and v2 `7288d9df1685555a443b3962e58da55cd432cd3e`. The final strengthened browser case was also rerun on v1. Existing rollback and offline checks passed. Full logs: `/private/tmp/s25b-w0048-final-v1.log` and `/private/tmp/s25b-w0048-final-v2.log`.
+- Cached saved-verse opening with 300 ms delay per Media request, desktop Chrome, service worker blocked, three runs: v1 2052/2055/2061 ms (median 2055); v2 2055/2060/2067 ms (median 2060). W-0047 medians were 2045/2064 ms. These are controlled desktop measurements, not an installed-phone benchmark.
+- Kit version remains `4.20261230-175637`; bundles remain `f953da037836d0f1fe6fad2d0aa34efe36a87e074f430013fc9f761ca470d4aa` and `7604a4e754e1e90c501c65091f73929193caaf06dd67b465a78377ff866a5ba5`. No Kit change by W-0048.
+- S25-12 and S25-14–16 remain backlog. Please re-review refresh, reader exit and speed before the next checkpoint.

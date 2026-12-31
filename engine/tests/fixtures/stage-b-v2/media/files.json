@@ -1,0 +1,357 @@
+{
+  "content_kit_version": "4.20261230-083632",
+  "mount_id": "media",
+  "files": [
+    {
+      "path": "book/ganesha-atharva/experience/sukta-chant/audio.csv",
+      "media_type": "book",
+      "mime_type": "text/csv",
+      "size": 254,
+      "hash": "ec88337a8e55e2624ec7c021b54842ee9973c214c1a4d826272d6e5fe2d80c8b",
+      "contract": "composition",
+      "state": "active"
+    },
+    {
+      "path": "book/ganesha-atharva/experience/sukta-chant/configuration.json",
+      "media_type": "book",
+      "mime_type": "application/json",
+      "size": 1994,
+      "hash": "e9d3834271ae8fff564137487426fd281e0561b5218c4923404616977779922d",
+      "contract": "platform-experience-config",
+      "state": "active"
+    },
+    {
+      "path": "book/ganesha-atharva/experience/sukta-chant/image.csv",
+      "media_type": "book",
+      "mime_type": "text/csv",
+      "size": 252,
+      "hash": "52d4314850e29e12419474daa16272eb4ee5c93489f8f6778d1ab31fb11005a8",
+      "contract": "composition",
+      "state": "active"
+    },
+    {
+      "path": "book/ganesha-atharva/manifest.json",
+      "media_type": "book",
+      "mime_type": "application/json",
+      "size": 6321,
+      "hash": "100f32e0a0dbbd5b8baf83e024933610d86f5ebec00dcfb965e010f38d93ec4f",
+      "contract": "manifest",
+      "state": "active"
+    },
+    {
+      "path": "book/ganesha-atharva/registry/chapters.csv",
+      "media_type": "book",
+      "mime_type": "text/csv",
+      "size": 14,
+      "hash": "971395b93084b89632fd6ee4eb82a950169f58046b54468339b95cd8ddb5c598",
+      "contract": "book-chapters",
+      "state": "active"
+    },
+    {
+      "path": "book/ganesha-atharva/registry/chapters_en.csv",
+      "media_type": "book",
+      "mime_type": "text/csv",
+      "size": 38,
+      "hash": "c332eb6064983acd705e108827bb6ab5dbbb3f3e40f278e155c43d1594e5f113",
+      "contract": "book-chapter-names",
+      "state": "active"
+    },
+    {
+      "path": "book/ganesha-atharva/registry/chapters_kn.csv",
+      "media_type": "book",
+      "mime_type": "text/csv",
+      "size": 60,
+      "hash": "d6deee5e4a642a99f07eb6e94b65bbb529477703fe02b8dc0311b24a199d1e08",
+      "contract": "book-chapter-names",
+      "state": "active"
+    },
+    {
+      "path": "book/ganesha-atharva/registry/chapters_sa.csv",
+      "media_type": "book",
+      "mime_type": "text/csv",
+      "size": 60,
+      "hash": "96d3db77073ba3b0446ef7efca08521027f9d2b08f16e95c0f5a26746cbbcbd7",
+      "contract": "book-chapter-names",
+      "state": "active"
+    },
+    {
+      "path": "book/ganesha-atharva/registry/verse/collection-metadata-variants.csv",
+      "media_type": "book",
+      "mime_type": "text/csv",
+      "size": 305,
+      "hash": "fcb0df0ddceb64ca3763b9a653d5e68f02dcfd229a9f17e09ade2408fbf78cc3",
+      "contract": "ck4-variant-registry",
+      "state": "active"
+    },
+    {
+      "path": "book/ganesha-atharva/registry/verse/collection.csv",
+      "media_type": "book",
+      "mime_type": "text/csv",
+      "size": 61,
+      "hash": "d6f8491914dadcba3b8a3bb65c040c3ce3eafc1067e592ef62d002da68dc1ce4",
+      "contract": "ck4-collection-registry",
+      "state": "active"
+    },
+    {
+      "path": "book/ganesha-atharva/registry/verse/defaults.csv",
+      "media_type": "book",
+      "mime_type": "text/csv",
+      "size": 115,
+      "hash": "3859a592c065378c254ab718b6ef8e2e8d0fbc854e6de916b3d733d5027e8a91",
+      "contract": "ck4-defaults-registry",
+      "state": "active"
+    },
+    {
+      "path": "book/ganesha-atharva/registry/verse/text-variants.csv",
+      "media_type": "book",
+      "mime_type": "text/csv",
+      "size": 254,
+      "hash": "7d73b5929c7a8d024e3ebece058eae63050711a3c78405cd0e7dcdd273c50d0c",
+      "contract": "ck4-variant-registry",
+      "state": "active"
+    },
+    {
+      "path": "book/ganesha-atharva/registry/verses/collection_en.csv",
+      "media_type": "book",
+      "mime_type": "text/csv",
+      "size": 158,
+      "hash": "70e3f65e33f7f2fb7d2d4ab66efb47cbb9c5510298ae3015cad5b731ea3c06d5",
+      "contract": "verse-details",
+      "state": "active"
+    },
+    {
+      "path": "book/ganesha-atharva/registry/verses/collection_kn.csv",
+      "media_type": "book",
+      "mime_type": "text/csv",
+      "size": 248,
+      "hash": "e414df207d3f82cbc38f4e91ffab45f54c07c53f373ab2469e6f0f70d35a8c2d",
+      "contract": "verse-details",
+      "state": "active"
+    },
+    {
+      "path": "book/ganesha-atharva/registry/verses/collection_sa.csv",
+      "media_type": "book",
+      "mime_type": "text/csv",
+      "size": 245,
+      "hash": "c16865baa99a6a121b11d97b3d0fa70a3645fd8f37dc1e809a48b07968462b68",
+      "contract": "verse-details",
+      "state": "active"
+    },
+    {
+      "path": "book/ganesha-atharva/runtime/registry/audio/collection.csv",
+      "media_type": "book",
+      "mime_type": "text/csv",
+      "size": 104,
+      "hash": "173e48b3647f070d83e57ae181a6b32fc66068f4cfe00df86424fbb11b6d7163",
+      "contract": "runtime-audio-registry",
+      "state": "active"
+    },
+    {
+      "path": "book/ganesha-atharva/runtime/registry/image/collection.csv",
+      "media_type": "book",
+      "mime_type": "text/csv",
+      "size": 91,
+      "hash": "8e1e4d3c4db7357bd37c3e93db6d758a11a77c4492c03c056270f3a94d07c171",
+      "contract": "runtime-image-registry",
+      "state": "active"
+    },
+    {
+      "path": "book/ganesha-atharva/runtime/registry/verses/collection.csv",
+      "media_type": "book",
+      "mime_type": "text/csv",
+      "size": 124,
+      "hash": "e6167e1138d0dda8ee9eea9908411dd395ee24d72b6ce9695a1ec3ef34b75a52",
+      "contract": "runtime-verse-registry",
+      "state": "active"
+    },
+    {
+      "path": "book/ganesha-atharva/runtime/registry/verses/collection_en.csv",
+      "media_type": "book",
+      "mime_type": "text/csv",
+      "size": 158,
+      "hash": "70e3f65e33f7f2fb7d2d4ab66efb47cbb9c5510298ae3015cad5b731ea3c06d5",
+      "contract": "runtime-verse-details",
+      "state": "active"
+    },
+    {
+      "path": "book/ganesha-atharva/runtime/registry/verses/collection_kn.csv",
+      "media_type": "book",
+      "mime_type": "text/csv",
+      "size": 248,
+      "hash": "e414df207d3f82cbc38f4e91ffab45f54c07c53f373ab2469e6f0f70d35a8c2d",
+      "contract": "runtime-verse-details",
+      "state": "active"
+    },
+    {
+      "path": "book/ganesha-atharva/runtime/registry/verses/collection_sa.csv",
+      "media_type": "book",
+      "mime_type": "text/csv",
+      "size": 245,
+      "hash": "c16865baa99a6a121b11d97b3d0fa70a3645fd8f37dc1e809a48b07968462b68",
+      "contract": "runtime-verse-details",
+      "state": "active"
+    },
+    {
+      "path": "book/ganesha-atharva/verses/catalog.csv",
+      "media_type": "book",
+      "mime_type": "text/csv",
+      "size": 190,
+      "hash": "4ffbe051055f3b2d6c22db8ac0a7ce4ddda13fa3a6e6d28cd8165e6814a8c9d7",
+      "contract": "verse-catalog",
+      "state": "active"
+    },
+    {
+      "path": "book/ganesha-atharva/verses/master_en.csv",
+      "media_type": "book",
+      "mime_type": "text/csv",
+      "size": 5674,
+      "hash": "7e0858b778e1e0f122f8721a3022e955aa7d1ba276b79da77a948a9c035d102c",
+      "contract": "localized-master",
+      "state": "active"
+    },
+    {
+      "path": "book/ganesha-atharva/verses/master_kn.csv",
+      "media_type": "book",
+      "mime_type": "text/csv",
+      "size": 10842,
+      "hash": "90bedf4cf0c2238e50e6d43becb0a318652cea23320908d1a8f1895d540e771e",
+      "contract": "localized-master",
+      "state": "active"
+    },
+    {
+      "path": "book/ganesha-atharva/verses/master_sa.csv",
+      "media_type": "book",
+      "mime_type": "text/csv",
+      "size": 22513,
+      "hash": "7ecf4993d04b1c99bd792e7aaa41c3ea72ce5aebdaf1d1422e7b30667d680da4",
+      "contract": "source-master",
+      "state": "active"
+    },
+    {
+      "path": "registry/book-experiences.csv",
+      "media_type": "registry",
+      "mime_type": "text/csv",
+      "size": 95,
+      "hash": "d196fcc6a6cd9a74916c698b689028495747b5e792a6d158173343a7f7a48923",
+      "contract": "platform-book-experiences",
+      "state": "active"
+    },
+    {
+      "path": "registry/books_en.csv",
+      "media_type": "registry",
+      "mime_type": "text/csv",
+      "size": 81,
+      "hash": "be73a45f5b6b7474092c02aad56ed7f495055930bc79165129f98218a714c71a",
+      "contract": "platform-book-names",
+      "state": "active"
+    },
+    {
+      "path": "registry/books_kn.csv",
+      "media_type": "registry",
+      "mime_type": "text/csv",
+      "size": 98,
+      "hash": "b427b0c37925061cee0101a7d2b925666e3db991c579950739117d9fb84dacf0",
+      "contract": "platform-book-names",
+      "state": "active"
+    },
+    {
+      "path": "registry/books_sa.csv",
+      "media_type": "registry",
+      "mime_type": "text/csv",
+      "size": 103,
+      "hash": "f4e645ce557a0f1688218d4819cc180fe58e749c9bb3181c4d30a6964f1e4720",
+      "contract": "platform-book-names",
+      "state": "active"
+    },
+    {
+      "path": "registry/contributors.csv",
+      "media_type": "registry",
+      "mime_type": "text/csv",
+      "size": 39,
+      "hash": "e0d229de73862120e96e05524a912a487a661bb1ab04d559c602bc6b7242c7d2",
+      "contract": "ck4-contributors-registry",
+      "state": "active"
+    },
+    {
+      "path": "registry/cue-purposes.csv",
+      "media_type": "registry",
+      "mime_type": "text/csv",
+      "size": 36,
+      "hash": "851f73de514cb56561f526c63bf0cb4a0ff30bd6e9f83ebe1eff56eca35f015c",
+      "contract": "ck4-cue-purposes-registry",
+      "state": "active"
+    },
+    {
+      "path": "registry/experiences_en.csv",
+      "media_type": "registry",
+      "mime_type": "text/csv",
+      "size": 364,
+      "hash": "acb041edfcd6b578b0a7aa7dfd56b4a1dc7ed7e60389735a7cf22c8cbaee6588",
+      "contract": "platform-experience-names",
+      "state": "active"
+    },
+    {
+      "path": "registry/experiences_kn.csv",
+      "media_type": "registry",
+      "mime_type": "text/csv",
+      "size": 697,
+      "hash": "d49fbebd01ff731fd8cabeaa7bc0636c5a0ba1a4e7a10930f3fbf969724ee855",
+      "contract": "platform-experience-names",
+      "state": "active"
+    },
+    {
+      "path": "registry/languages.csv",
+      "media_type": "registry",
+      "mime_type": "text/csv",
+      "size": 155,
+      "hash": "b4d5ab7c9e08bcd88d59d26f69e9db3f2098373576195d9ccb3f6fbe6c14fa16",
+      "contract": "ck4-languages-registry",
+      "state": "active"
+    },
+    {
+      "path": "registry/product-book-experiences.csv",
+      "hash": "96b8668d00db77d4632a2f4e0605183722824c39c98dc976aeac5a677929f9f0",
+      "size": 80,
+      "contract": "platform-product-book-experiences",
+      "mime_type": "text/csv",
+      "media_type": "registry",
+      "state": "active"
+    },
+    {
+      "path": "registry/product-books.csv",
+      "media_type": "registry",
+      "mime_type": "text/csv",
+      "size": 62,
+      "hash": "00d01ae438ae511c9ea7f927a0bad952720a16250208754be3465aa03c841a7e",
+      "contract": "platform-product-books",
+      "state": "active"
+    },
+    {
+      "path": "registry/products.csv",
+      "media_type": "registry",
+      "mime_type": "text/csv",
+      "size": 241,
+      "hash": "c514951113b0fdc42583fe8c4d951e25f711decd76c2903b90b80968574c97e7",
+      "contract": "platform-products",
+      "state": "active"
+    },
+    {
+      "path": "registry/products_en.csv",
+      "media_type": "registry",
+      "mime_type": "text/csv",
+      "size": 94,
+      "hash": "c9b87638c067ed202fc474d720eecda6754c4aedbadabacbb9d87f409fc7b8a5",
+      "contract": "platform-product-names",
+      "state": "active"
+    },
+    {
+      "path": "registry/products_kn.csv",
+      "media_type": "registry",
+      "mime_type": "text/csv",
+      "size": 204,
+      "hash": "7f89672d0ae12459ee9dc3058be6d476aae3f8e1d675f329ba558de369c4b784",
+      "contract": "platform-product-names",
+      "state": "active"
+    }
+  ]
+}

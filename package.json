@@ -33,6 +33,11 @@
     "build:content-kit": "cd engine && node scripts/build-content-kit.mjs",
     "build:content-kit-v4": "cd engine && node scripts/build-content-kit-v4.mjs",
     "dev": "node engine/scripts/dev-server.mjs",
-    "build": "npm run build:mygita"
+    "build": "npm run build:mygita",
+    "test:stage-b-history-browser": "node engine/tests/browser/stage-b-history.cjs",
+    "test:stage-b-home-browser": "node engine/tests/browser/stage-b-home.cjs",
+    "test:stage-b-media-only-browser": "node engine/tests/browser/stage-b-media-only.cjs",
+    "test:stage-b-file-visibility-browser": "node engine/tests/browser/stage-b-file-visibility.cjs",
+    "test:stage-b-media-refresh-browser": "node engine/tests/browser/stage-b-media-refresh.cjs"
   }
 }

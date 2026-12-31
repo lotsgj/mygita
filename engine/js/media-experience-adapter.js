@@ -87,7 +87,19 @@ export async function loadMediaBookExperience(experienceId, {
     (typeof entry === 'string' ? entry : entry?.id) === experienceId
   );
   if (!supportsExperience) throw new Error(`Book ${bookId} does not declare experience ${experienceId}.`);
-  const navigation = manifest.experiences?.find((entry) => entry?.id === experienceId)?.navigation;
+  const declaration = manifest.experiences?.find((entry) => entry?.id === experienceId);
+  const navigation = declaration?.navigation;
+  let mediaConfiguration = null;
+  if (declaration?.configuration) {
+    const path = declaration.configuration;
+    const entry = manifest.files?.find((item) => typeof item === 'object' && item.path === path);
+    if (!entry?.hash) throw new Error(`Experience configuration is not declared: ${path}.`);
+    const configurationText = await mediaSource.readText(path);
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(configurationText));
+    const actual = Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('');
+    if (actual !== entry.hash) throw new Error(`Experience configuration hash mismatch: ${path}.`);
+    mediaConfiguration = JSON.parse(configurationText);
+  }
   const text = createMediaResourceReader({ mediaSource, productText });
   const resolveMediaUrl = createMediaUrlResolver({ mediaSource, resolveProductMediaUrl });
   const source = Object.freeze({ type: 'media-book', bookId, contentVersion: manifest.content_version });
@@ -103,6 +115,7 @@ export async function loadMediaBookExperience(experienceId, {
     collectionId,
     manifest: runtimeManifest,
     tableCache,
+    mediaConfiguration,
     onCoreReady: typeof onCoreReady === 'function' ? async (coreDataset) => {
       coreDataset.contentSource = source;
       if (navigation) navigationPromise = loadExperienceNavigation({ manifest, declaration: navigation, dataset: coreDataset, readText: (path) => mediaSource.readText(path) });

@@ -9,7 +9,7 @@ for (const name of ['browser-coverage.json', 'gita-browser-coverage.json', 'navi
   await rm(resolve(report, name), { force: true });
 }
 const env = { ...process.env, MYGITA_REGRESSION_REPORT: report };
-const scripts = ['build:mygita', 'build:gita', 'build:docs', 'test', 'test:unit', 'test:contract', 'test:gita', 'test:platform-browser', 'test:stage-a-browser', 'test:gita:browser', 'test:navigation-browser', 'test:sukta:browser', 'test:docs-browser', 'verify:media-parity'];
+const scripts = ['build:mygita', 'build:gita', 'build:docs', 'test', 'test:unit', 'test:contract', 'test:gita', 'test:platform-browser', 'test:stage-a-browser', 'test:stage-b-history-browser', 'test:stage-b-home-browser', 'test:stage-b-media-refresh-browser', 'test:stage-b-media-only-browser', 'test:stage-b-file-visibility-browser', 'test:gita:browser', 'test:navigation-browser', 'test:sukta:browser', 'test:docs-browser', 'verify:media-parity'];
 const failed = [];
 for (const script of scripts) {
   console.log(`\n=== ${script} ===`);

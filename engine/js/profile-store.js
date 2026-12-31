@@ -1,3 +1,5 @@
+import { engagementKey, engagementPrefix, historyRowIsOrphan, nextResumeTimestamp, compareResumeTimes, compareHistoryRows, chooseExperiencePosition } from './stage-b-history.js';
+
 const PROFILE_DB_VERSION = 4;
 const PROFILE_STORE = 'profiles';
 const SETTINGS_STORE = 'settings';
@@ -198,6 +200,10 @@ export class ProfileStore {
       cursor.continue();
     };
     transaction.objectStore(RESUME_STORE).delete(key);
+    const stageBStore = transaction.objectStore(DIKSOOCHI_ENGAGEMENT_STORE);
+    const stageBPrefix = engagementPrefix(key);
+    const stageBCursor = stageBStore.openKeyCursor(IDBKeyRange.bound(stageBPrefix, stageBPrefix + '\uffff'));
+    stageBCursor.onsuccess = () => { const cursor = stageBCursor.result; if (!cursor) return; stageBStore.delete(cursor.primaryKey); cursor.continue(); };
     const engagement = transaction.objectStore(DIKSOOCHI_ENGAGEMENT_STORE).index('pid');
     const engagementCursor = engagement.openKeyCursor(IDBKeyRange.only(key));
     engagementCursor.onsuccess = () => {
@@ -217,23 +223,8 @@ export class ProfileStore {
     return (await requestResult(transaction.objectStore(RESUME_STORE).get(key))) || null;
   }
 
-  async getExperienceResume(pid, experience, product = '') {
-    const record = await this.getResume(pid);
-    const experienceId = String(experience || '');
-    if (!record || !experienceId) return null;
-    const productId = String(product || '');
-    const saved = (productId && record.products?.[productId]?.experiences?.[experienceId]) || record.experiences?.[experienceId];
-    if (saved?.sid) return { product: productId || saved.product, experience: experienceId, ...saved };
-    // Records created before per-experience resume points are still usable.
-    if (record.view === 'experience' && record.experience === experienceId && record.sid) {
-      return {
-        experience: experienceId,
-        sid: record.sid,
-        language: record.language,
-        savedAt: record.savedAt
-      };
-    }
-    return null;
+  async getExperienceResume(pid, experience, product = '', book = '') {
+    return chooseExperiencePosition(await this.getResume(pid), String(product || ''), String(book || ''), String(experience || ''));
   }
 
   async saveResume(resume) {
@@ -295,6 +286,100 @@ export class ProfileStore {
     store.put(record);
     await transactionDone(transaction);
     return record;
+  }
+
+  async saveStageBResume(resume) {
+    await this.open();
+    const pid = profileKey(resume.pid);
+    if (pid == null) throw new Error('A resume point requires a profile ID.');
+    const transaction = this.database.transaction([PROFILE_STORE, RESUME_STORE], 'readwrite');
+    const profile = await requestResult(transaction.objectStore(PROFILE_STORE).get(pid));
+    if (!profile || profile.createdAt !== resume.profileCreatedAt) {
+      transaction.abort(); throw new Error('The profile has changed on this device.');
+    }
+    const store = transaction.objectStore(RESUME_STORE);
+    const record = (await requestResult(store.get(pid))) || { pid };
+    const previous = record.s25b || {};
+    const savedAt = nextResumeTimestamp(resume.savedAt, [record.savedAt, record.lastExperience?.savedAt].filter(Boolean).sort().at(-1));
+    const s25b = { ...previous, lastView: { value: resume.view === 'experience' ? 'experience' : 'home', savedAt } };
+    if (resume.view === 'experience') {
+      const { product, book, experience, sid } = resume;
+      if (!product || !book || !experience || !sid) { transaction.abort(); throw new Error('A resume point requires product, book, experience and SID.'); }
+      const position = { product, book, experience, sid, language: resume.language || 'en', savedAt };
+      const positions = structuredClone(previous.positions || {});
+      positions[product] ||= {}; positions[product][book] ||= {}; positions[product][book][experience] = { sid, language: position.language, savedAt };
+      const selected = structuredClone(previous.selected || {});
+      const selection = selected[product] || { experiences: {} };
+      selection.book = book; selection.experiences = { ...(selection.experiences || {}), [book]: experience }; selected[product] = selection;
+      s25b.last = position; s25b.positions = positions; s25b.selected = selected;
+    }
+    record.s25b = s25b; store.put(record); await transactionDone(transaction); return record;
+  }
+
+  async recordStageBEngagement(input) {
+    await this.open();
+    const pid = profileKey(input.pid);
+    if (pid == null || !input.product || !input.book || !input.experience || !input.sid || !input.chapter) return;
+    const transaction = this.database.transaction([PROFILE_STORE, DIKSOOCHI_ENGAGEMENT_STORE], 'readwrite');
+    const profile = await requestResult(transaction.objectStore(PROFILE_STORE).get(pid));
+    if (!profile || profile.createdAt !== input.profileCreatedAt) { transaction.abort(); throw new Error('The profile has changed on this device.'); }
+    const store = transaction.objectStore(DIKSOOCHI_ENGAGEMENT_STORE);
+    const key = engagementKey(pid, input.product, input.book, input.experience, input.sid);
+    const previous = await requestResult(store.get(key));
+    const existing = previous && !historyRowIsOrphan(previous, profile) ? previous : null;
+    const row = {
+      ...(existing || {}), key, profileId: pid, profileCreatedAt: profile.createdAt,
+      productId: input.product, bookId: input.book, experienceId: input.experience,
+      sid: input.sid, chapter: input.chapter,
+      firstMeaningfulAt: existing?.firstMeaningfulAt || input.occurredAt,
+      lastMeaningfulAt: input.occurredAt,
+      meaningfulVisitCount: (existing?.meaningfulVisitCount || 0) + (input.seconds === 10 ? 1 : 0),
+      maxEngagementSeconds: Math.max(existing?.maxEngagementSeconds || 0, input.seconds)
+    };
+    store.put(row); await transactionDone(transaction); return row;
+  }
+
+  async getStageBHistory(pid) {
+    await this.open();
+    const key = profileKey(pid); if (key == null) return [];
+    const transaction = this.database.transaction([PROFILE_STORE, DIKSOOCHI_ENGAGEMENT_STORE], 'readonly');
+    const profile = await requestResult(transaction.objectStore(PROFILE_STORE).get(key));
+    if (!profile) return [];
+    const store = transaction.objectStore(DIKSOOCHI_ENGAGEMENT_STORE);
+    const prefix = engagementPrefix(key);
+    const [oldRows, newRows] = await Promise.all([
+      requestResult(store.index('pid').getAll(key)),
+      requestResult(store.getAll(IDBKeyRange.bound(prefix, prefix + '\uffff')))
+    ]);
+    return [...oldRows.map((row) => ({ ...row, legacy: true })), ...newRows.filter((row) => !historyRowIsOrphan(row, profile))]
+      .filter((row) => row.meaningfulVisitCount > 0 || row.maxEngagementSeconds >= 10)
+      .map((row) => ({ ...row, count: Number(row.meaningfulVisitCount || (row.maxEngagementSeconds >= 10 ? 1 : 0)) }))
+      .sort(compareHistoryRows);
+  }
+
+  async getStageBSummary(pid, productId) {
+    const rows = await this.getStageBHistory(pid);
+    const selected = rows.filter((row) => !row.legacy && row.productId === productId);
+    return {
+      hasRows: rows.length > 0,
+      chapters: new Set(selected.map((row) => JSON.stringify([row.bookId, row.chapter]))).size,
+      shlokas: new Set(selected.map((row) => JSON.stringify([row.bookId, row.sid]))).size
+    };
+  }
+
+  async cleanupStageBHistory() {
+    await this.open();
+    const transaction = this.database.transaction([PROFILE_STORE, DIKSOOCHI_ENGAGEMENT_STORE], 'readwrite');
+    const profiles = transaction.objectStore(PROFILE_STORE);
+    const store = transaction.objectStore(DIKSOOCHI_ENGAGEMENT_STORE);
+    const prefix = 's25b:eng:'; let deleted = 0;
+    const request = store.openCursor(IDBKeyRange.bound(prefix, prefix + '\uffff'));
+    request.onsuccess = () => {
+      const cursor = request.result; if (!cursor) return;
+      const profileRequest = profiles.get(cursor.value.profileId);
+      profileRequest.onsuccess = () => { if (historyRowIsOrphan(cursor.value, profileRequest.result)) { cursor.delete(); deleted++; } cursor.continue(); };
+    };
+    await transactionDone(transaction); return deleted;
   }
 
   async defaultPid() {

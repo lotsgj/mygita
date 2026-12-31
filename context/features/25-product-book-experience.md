@@ -2,7 +2,7 @@
 Updated 2026-12-29 · Codex · Sampada: docs/design/sampada.md §25
 
 ## Brief — needs and agreed direction
-- A product contains books; each book specifies the experiences it supports. Home presents product → book → experience and the visible label is Home, replacing Diksoochi / Home.
+- A product contains books; each book specifies the experiences it supports. Home shows “Choose an experience”, product pills, a selected sole book or book pills for multiple books, then experience cards for the selected book. The visible label is Home, replacing Diksoochi / Home.
 - Bhagavad Gita and Ganesha Atharva are books: containers of related content. Gita Sara and Gita Yoga are experiences of Bhagavad Gita; an experience names a reusable player and maps it to content. Its canonical sequence defines the units on offer. Each view selects, orders and groups any subset, without repeated SIDs; verse text and media are shared.
 - Media holds products, books and their content configuration for Media Admin to manage. MyGita retains the app shell and reusable player implementations. The user has agreed the decisions below; the concrete contract remains for Claude's review.
 - The current live MA-31 navigation contract is reused unchanged, including views, groups, names, sequences, plans and validation. `navigationCoverage` is an editor note only, never reader-facing.
@@ -11,7 +11,7 @@ Updated 2026-12-29 · Codex · Sampada: docs/design/sampada.md §25
 ## Parts
 - [x] Stage A contract and Claude review: specify files, paths, columns, IDs, language fallback, field ownership, Kit reads/validation/plans, explicit minimum and old-Media compatibility. **Accept when:** Claude and the user review the contract before code is written.
 - [ ] Stage A — Media product/book/experience configuration, with Admin edits limited to names. **Accept when:** app reads and validates old/new Media and structural parity, but all reader-facing labels, defaults, order, bindings and cards remain app-authoritative; names can differ and Admin says “readers see this from stage B”; existing IDs work and readers see no visible change. Release A on its own, app first then Media, with the required update.
-- [ ] Stage B — Home product → book → experience, links and progress migration; display “Gitaverse” and “Bhagavad Gita”. **Accept when:** ambiguous Sukta records are preserved and resolved as specified, existing Gita progress migrates, direct links work, and the reader-facing names change only at this stage; release app first, then Media.
+- [ ] Stage B — Home product → book → experience, links and history/Continue compatibility; display “Gitaverse” and “Bhagavad Gita”. **Accept when:** old and new history appear together without migration, existing Continue positions open safely, direct links work, and the reader-facing names change only at this stage; release app first, then Media.
 - [ ] Stage C — selected-view coverage, offline readiness, usage warnings, explicit copy and deletion protection. **Accept when:** each behavior is validated on shared content and relevant views, including offline cases; release app first, then Media.
 - [x] MA-31 subset-view browser regression. **Accept when:** a view omitting canonical verses verifies its count, first/last, previous/next, saved position and a direct link to an omitted verse.
 - [ ] Installed-PWA bridge and each stage release. **Accept when:** the rehearsal and installed-device checks in the reviewed plan pass, including corrective-app recovery for previous-version devices already showing the update screen. Installs older than `b789769` are unsupported. Compatible app is live first. B/C raise the minimum only if compatibility testing requires it.
@@ -19,15 +19,21 @@ Updated 2026-12-29 · Codex · Sampada: docs/design/sampada.md §25
 ## Open
 - S25-01 · done · Stage A contract reviewed; app and Kit implemented and locally regressed; the reviewed Kit candidate is `4.20261230-083632`. Claude stages Media/Admin next; joint validation and device rehearsal remain pending. Publication-state workflow remains backlog.
 - S25-02 · accepted · Reuse MA-31 unchanged: each view is a unique-SID ordered subset of the canonical experience sequence, with existing roles `anchor`, `power` or blank. Add the subset-view browser acceptance in Parts; no separate shared set or completeness rule.
-- S25-03 · asked · Review the field ownership inventory below, including B placement of app-owned card images and text, and the proposal that B replaces `app.json.defaultProduct` with the first enabled product by order, respecting a valid saved choice. Exact representation, safe asset migration and Purusha-specific text remain to be resolved before B.
-- S25-04 · asked · Confirm the offline bootstrap and opening-time acceptance proposed below, including the bundled fallback catalog, first-ever offline opening, and comparison method against today's app.
-- S25-05 · accepted · Gita records are unambiguous. Sukta Chant spans Ganesha Atharva and Purusha Sukta, which share 15 SIDs; old records have no book ID. Preserve ambiguous records locally and ask for the book when needed, including whenever a shared SID matches both; never infer the book from SID alone. Specify record keys, exact prompt, retries and other collisions before stage B implementation.
+- S25-03 · accepted · Stage B Media owns shared localized Home text and experience-card images; product/book selectors are pills. The last valid product is selected, otherwise the first visible product in order. See the reviewed Stage B contract for migration and fallback details.
+- S25-04 · accepted · First offline opening without saved Media shows a connection-required shell; no bundled fallback catalog. Warm-cache Home target is 2 seconds median of 20 installed-PWA openings on a user-named mid-range Android phone; report p95, slowest, cold and slow-network results.
+- S25-05 · accepted amendment · Keep old history unchanged and display it alongside new book-aware history in one list; show absent product/book as “Not recorded” and never assign unrecorded rows to product/book totals. Do not migrate or reconcile history. Continue reads existing positions independently; unambiguous Gita opens directly, and legacy Sukta without a book asks. Old links without a book also ask. Continue precedence across A/B and deletion cleanup are for Claude review.
 - S25-06 · accepted · Claude makes `minimum_kit_version` explicit in step 0; it may never exceed the Kit in use. Once the local Kit version changes, no Media rebuild or push until step 0 is complete. A raises the minimum to the frozen deployed A Kit by user choice, not technical necessity; B/C raise it only if compatibility tests require it. The live app opened three experiences with additive `product_config`, but installed/offline behavior was not tested; current Kit `openMedia` rejects unknown contract IDs.
 - S25-07 · accepted · The required-update UI exists since `b789769` (2026-12-05). Older installs are unsupported and receive only the normal update notice; no compatibility code, conditions or tests are planned for them. The A app clears a remembered requirement immediately if its own Kit meets the saved minimum, including offline; otherwise a freshly fetched valid catalog with a compatible minimum clears it. Offline, failed or invalid fetches and cached-only data retain an unmet requirement. The previous app cannot clear an already remembered screen merely by restoring the minimum: rehearse a corrective app for affected devices, and restore the minimum to protect devices not yet affected. Verify supported installed devices, offline recovery, profiles and progress.
 - S25-08 · asked · Coordinate MA-29 in S-23: selected-view coverage, multiple items per SID, composition authority and safe shared-item mutation; preserve user-approved usage, copy and deletion behavior.
 - S25-09 · accepted · Every root `product_config` file entry has `{path, hash}`. Resolve and refresh those files from root hashes, including added/removed references, without loading `files.json` or the Gita manifest for Home. Claude's inventory script writes hashes; stage validated updates atomically.
 - S25-10 · accepted · Stage A provides only six new Kit operations: `listMediaProducts`, `listMediaBooks`, `listMediaExperiences`, `readMediaExperience`, `validateProductConfiguration`, `planLocalizedMetadataMutation`. Plans accept staged snapshots for multiple pre-save edits; global registry `affected` has no invented book manifest. Other product/book/experience mutation plans wait for B; existing signatures stay unchanged.
 - S25-11 · accepted · Before B replace `gita-sara` literal checks in `collection-data.js` (`supportsTextFirst`) and `player-core.js` (`gitaSaraView`) with template capabilities. Card images, `branding.aboutTitle/aboutBody`, `home.intro`, `diksoochi.knowEmpty/useEmpty`, `data.title` remain app-owned in A and need placement before B; Purusha needs its own description before B.
+
+- S25-12 · backlog · **First:** closing Contents or navigating elsewhere must cancel a pending Open; show a loading state and prevent repeat activation. Add a slow-load browser regression.
+- S25-13 · done · A pending Media update is preserved during verse navigation and applied with the product projection when leaving; browser regression advances a verse before Home on Media v1 and v2.
+- S25-14 · backlog · Preserve localized names for hidden experiences in Your journey; test history after hiding an experience.
+- S25-15 · backlog · Refresh the open reader’s Contents labels after an interface-language change; test Product, Book and Experience in the chosen language.
+- S25-16 · backlog · An unsupported-template direct link should offer Update; an empty Home should explain that no experiences are available. Test both states.
 
 ## Details — user-agreed decisions
 
@@ -36,7 +42,7 @@ Updated 2026-12-29 · Codex · Sampada: docs/design/sampada.md §25
 - MyGita owns the app shell, generic player templates and capabilities, profiles, navigation, PWA and user data. Media Admin manages product, book, collection and item lifecycles in Media; Media supplies no executable player code.
 - A book-specific experience selects a reusable template and has supported languages, panel bindings and content collections within app-defined capabilities. In stage A Admin edits names only; defaults, order, bindings and cards wait for B. Arbitrary layout editing remains out of scope.
 - Store structural metadata separately from language-specific metadata files. Resolve each field by requested language → English → blank; for names use stable ID last. Blank means not given; missing non-English rows are allowed. Reject unknown columns and JSON keys; no stage A extension mechanism. Optional `books_sa.csv` retains Sanskrit book names.
-- A per-book experience `enabled` setting controls Home visibility. Disabled experiences retain their configuration, content and saved progress; a direct link shows “This experience is currently unavailable” with a route back Home.
+- Experience availability is resolved per product/book/experience without automatically rewriting configured flags or defaults. Shared books and experiences use the same content across products. Unavailable experiences retain configuration, content and progress; a direct link shows “This experience is currently unavailable” with a route back Home. See `25-stage-b-contract.md` for the shared resolver and fallback rules.
 - Each enabled experience declares its template and required capabilities. In B, unsupported enabled experiences remain visible with “Update app to use” and an update action. Media's minimum Kit version separately establishes whether the app understands its contract.
 - Product “Gitaverse” and book “Bhagavad Gita” are the initial localized display names, editable in Media Admin. No behavior, lookup, migration or test depends on display text; existing IDs remain unchanged. Stage A does not change what readers see; stage B introduces the new product name.
 
@@ -90,13 +96,13 @@ No unknown current field may be silently dropped: reject unknown CSV columns and
 Additional app-owned A fields: `products/app.json.defaultProduct` (B proposal: first enabled product by order unless a saved valid selection applies), `home.intro`, `diksoochi.knowEmpty`, `diksoochi.useEmpty`, `data.title`, `products/*/data/experiences/collection.csv` and each experience `catalog.csv`. Preserve current values in A; settle their B placement before switching reader authority. Product/experience localized features retain the existing `|` separator. Sukta default and journey both target `sukta-chant` / `ganesha-atharva`; current `home.suktaChantDetail` needs a distinct Purusha description before B.
 
 ### Home, links, migration and offline behavior
-- Home presents product → book → experience. Auto-select a sole available product or book and keep its name visible. For multiple choices, remember the last valid selection and allow it to be changed.
+- Home shows horizontal product pills; a sole book is automatically selected and named, while multiple books use book pills. Show experience cards for the selected product/book and remember valid selections. The in-experience Contents panel uses product, book, experience and view dropdowns.
 - New links identify product, book, experience and optionally SID and navigation view. Validate the combination. When view is omitted, use the user's saved view or the default.
 - Publication blocks invalid product configuration. Readers use the last valid cached configuration; in A, if none exists, use app config with a diagnostic; from B, show a clear error if no valid cache exists. Do not blank the whole app.
-- Migrate existing links and local resume, journey and preference records where the destination is unambiguous. Retain original records until migration succeeds. Preserve ambiguous records locally and ask the user to choose a book when needed; do not guess.
-- Check Media for changes when the app opens or reopens, not periodically while it remains open. Offline, show the last loaded catalog and distinguish offline-ready experiences from those requiring a connection. On first-ever offline opening with no saved catalog, propose a bundled, versioned bootstrap catalog for shell navigation; do not claim uncached content is available, and show a connection-required state. The exact catalog contents and failure behavior remain S25-04 for review.
+- Keep old history unchanged and display it with new history in one list; do not assign records with unrecorded product/book to product/book totals. Continue reads legacy resume positions and asks for a missing Sukta book. Preserve profiles and preferences; test A/B rollback and profile deletion. Continue precedence across versions is open for Claude review.
+- Check Media for changes when the app opens or reopens, not periodically while it remains open. Offline, use the last valid saved configuration and cached content. On a first offline opening with no saved configuration, show the connection-required shell; no bundled fallback catalog. Expanded offline-readiness indicators remain Stage C.
 - Mark an experience “Available offline” when its app shell, configuration and required verse text are available locally. Audio, illustrations and other media have separate availability. Missing media does not block cached text and is indicated at the item.
-- Proposed opening performance acceptance: on equivalent device, network and cache state, compare today's app and each stage over at least 20 cold launches and 20 warm launches per representative desktop/mobile environment; median and 95th-percentile time to interactive Home must be no more than 10% slower than the matched baseline. Record timings and test first offline opening separately. Confirm the threshold and environment under S25-04 before implementation.
+- Stage B opening target: Home interactive within 2 seconds on a representative mobile device with a warm cache. Measure cold and slow-network openings separately; the benchmark environment and statistic are open as B-06 in the Stage B draft.
 
 ### Reviewed stage A implementation and release plan
 
@@ -124,3 +130,39 @@ No stage B or C code is part of A. Each release requires user authorization.
 - 2026-12-29: Recorded the reviewed six-step plan, unsupported older installs, explicit-minimum safeguard, frozen Kit and corrective-app recovery. Documentation only.
 
 - 2026-12-30: Implemented the app and Kit portion locally; full MyGita regression and isolated existing Media Admin suite passed. Claude handoff, joint staged-Media verification and installed-device rehearsal remain.
+
+- 2026-12-30: Drafted `25-stage-b-contract.md` for Claude review, recording product-specific availability, shared card content, automatic defaults, per-record Sukta migration, offline behavior and the warm mobile target. Wire shapes and remaining implementation questions are proposals; no implementation is authorized.
+
+- 2026-12-30: Incorporated Claude review and user decisions into `25-stage-b-contract.md`: resolved availability without automatic writes, version 2 config, experience-only card images, app-language Home, reversible profile migration and Home mock-ups. Final review remains before implementation.
+
+- 2026-12-30: User requested the existing Home layout in the Stage B mock-up: “Choose an experience”, product pills and selected-product experience cards; no separate book-pill row. Multiple-book presentation needs review.
+
+- 2026-12-30: User chose product pills, automatic sole-book selection, book pills for multiple books and selected-book experience cards; in-experience Contents uses product/book/experience/view dropdowns. Supersedes the previous no-book-pill mock-up.
+
+- 2026-12-30: Incorporated Claude’s accepted Home pills and requested Contents staging, accessible controls, live Your journey/card structure, per-book history and rollback-safe A/B reconciliation in the Stage B contract; user approval pending.
+
+- 2026-12-30: User approved the Stage B contract with six clarifications on pending views, Continue, unresolved counts, rollback deltas and orphan cleanup. Implementation plan is for review; implementation is not authorized.
+
+- 2026-12-30: W-0040 step 1 handoff drafted for Claude; six Stage B tests red as expected, fourteen Stage A control tests pass. Samsung Galaxy S24 baseline remains pending; step 2 waits for Claude review.
+
+- 2026-12-30: Stage B step 2 completed locally with Kit `4.20261230-162350`, v2 fixture and clean validator output. Full app regression passes; Claude step 3 and joint verification pending.
+
+- 2026-12-30: Claude’s inventory-order review fixed in Kit `4.20261230-175637`; app regression passes. Claude Media/Admin rebuild and retest remain before freeze.
+
+- 2026-12-31: User chose one mixed history list with “Not recorded” for missing product/book, no history migration or ledger, and Continue reading legacy resume independently. Claude review requested for Continue precedence and safe profile cleanup.
+
+- 2026-12-31: W-0041 implements Step 4 locally: separate legacy and book-aware history in one list, Continue compatibility, rollback-safe profile storage, offline/file-mode support and Rachana shared-store integration. Full regression passes; Step 5 and joint verification remain.
+
+- 2026-12-31: W-0042 addresses Claude’s Step 4 review: retain file-mode pending destinations, preflight navigation before replacing the reader, show permitted Sanskrit/meaning with an accessible open icon, restore keyboard checks, and retain the book in Continue URLs. Full regression passes; Claude re-review and Stage 5 display-name localization remain.
+
+- 2026-12-31: W-0043 addresses the second Step 4 review: core-first saved opening, optional-failure handling, latest-choice cancellation and loading states, and a populated file-mode Continue card. Full regression passes; shared Kit bundle hash changed without a public contract/version change. Claude re-review and S24 timing remain pending.
+
+- 2026-12-31: W-0044 fixes the Step 4 menu/journey audio hydration regression and preserves Home navigation while extras load. Go to, Your journey and Home checks plus the full v1 regression pass against `ab49787`; Claude re-review pending.
+
+- 2026-12-31: W-0045 implements Stage B Step 5 locally; full app regressions pass on fixed Media v1 and v2. Shared Kit bundle changed without a version change; Claude review, Media/Admin rechecks and Step 6 remain pending. No commit or push.
+
+- 2026-12-31: W-0046 refines Contents Product, Book and Experience selectors into wrapping, accessibly labeled pills; focused browser checks pass. Full regression was not rerun at the user’s request.
+
+- 2026-12-31: W-0047 fixes saved-verse startup using validated remote cache and parallel registry reads. Full app regression passes on v1/v2; Kit unchanged. S25-12–16 record Claude’s deferred findings, with S25-12 first. Claude review and Step 6 remain pending.
+
+- 2026-12-31: W-0048 restores background Media updates after cached startup and completes S25-13. Full v1/v2 regressions pass; Kit unchanged; Claude review requested.

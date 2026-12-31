@@ -36,8 +36,7 @@ async function stageProductConfigurationSnapshot(catalog, readText, validate) {
       for (const nested of Object.values(value)) visit(nested);
     };
     visit(catalog.product_config);
-    const files = new Map();
-    for (const reference of references) {
+    const loaded = await Promise.all(references.map(async (reference) => {
       const path = safeMediaPath(reference.path);
       if (!/^[a-f0-9]{64}$/.test(String(reference.hash || ''))) throw new Error(`Invalid product configuration hash for ${path}.`);
       const text = await readText(path, reference.hash);
@@ -45,6 +44,10 @@ async function stageProductConfigurationSnapshot(catalog, readText, validate) {
       const bytes = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
       const hash = Array.from(new Uint8Array(bytes), (value) => value.toString(16).padStart(2, '0')).join('');
       if (hash !== reference.hash) throw Object.assign(new Error(`Product configuration hash mismatch for ${path}.`), { code: 'hash_mismatch', path });
+      return [path, text];
+    }));
+    const files = new Map();
+    for (const [path, text] of loaded) {
       if (files.has(path) && files.get(path) !== text) throw new Error(`Conflicting product configuration references for ${path}.`);
       files.set(path, text);
     }
@@ -78,6 +81,12 @@ export class RemoteMediaSource {
   }
   get label() { return this.rootUrl; }
   get needsRefresh() { return false; }
+  restoreProductConfiguration(snapshot) {
+    if (this.catalog) return false;
+    this.catalog = normalizeMediaCatalog(snapshot.catalog, { catalogRoot: this.rootUrl });
+    this.productConfiguration = snapshot;
+    return true;
+  }
   catalogUrl() {
     const url = new URL(this.catalogPath, this.rootUrl);
     url.searchParams.set('mgc', '1');
@@ -137,7 +146,7 @@ export class RemoteMediaSource {
     if (!this.catalog) return { changed: false, books: [] };
     this.pendingUpdate = null;
     const fresh = normalizeMediaCatalog(parseJson(await this.fetchText(this.catalogUrl(), this.catalogPath, { cache: 'no-store' }), this.catalogPath), { catalogRoot: this.rootUrl });
-    const changedIds = bookIds.filter((id) => fresh.books.find((entry) => entry.book_id === id)?.manifest_hash !== this.catalog.books.find((entry) => entry.book_id === id)?.manifest_hash);
+    const changedIds = [...new Set([...fresh.books, ...this.catalog.books].map((entry) => entry.book_id))].filter((id) => fresh.books.find((entry) => entry.book_id === id)?.manifest_hash !== this.catalog.books.find((entry) => entry.book_id === id)?.manifest_hash);
     const productConfigurationChanged = JSON.stringify(fresh.product_config || null) !== JSON.stringify(this.catalog.product_config || null);
     if (!changedIds.length && !productConfigurationChanged) return { changed: false, books: [] };
     let productConfiguration = this.productConfiguration; let diagnostic = null;
@@ -148,8 +157,9 @@ export class RemoteMediaSource {
     this.productConfigurationDiagnostic = diagnostic;
     if (diagnostic && !changedIds.length) return { changed: false, books: [], diagnostics: [diagnostic] };
     const pendingBooks = new Map();
-    for (const id of changedIds) {
+    for (const id of changedIds.filter((id) => bookIds.includes(id))) {
       const entry = fresh.books.find((candidate) => candidate.book_id === id);
+      if (!entry) continue;
       const manifestUrl = resolveRemoteMediaUrl(fresh, entry.manifest, entry.manifest_hash);
       const manifestText = await this.fetchText(manifestUrl, entry.manifest, { cache: 'default' });
       const manifest = validateBookManifest(parseJson(manifestText, entry.manifest), id);
@@ -161,7 +171,8 @@ export class RemoteMediaSource {
       pendingBooks.set(id, { manifest, manifestText, manifestHash: entry.manifest_hash });
     }
     const stagedCatalog = diagnostic ? { ...fresh, product_config: this.catalog.product_config } : fresh;
-    this.pendingUpdate = { catalog: stagedCatalog, books: pendingBooks, productConfiguration };
+    if (productConfiguration) productConfiguration = { ...productConfiguration, catalog: stagedCatalog };
+    this.pendingUpdate = { catalog: stagedCatalog, books: pendingBooks, changedIds, productConfiguration };
     if (diagnostic) return { changed: true, books: changedIds, diagnostics: [diagnostic] };
     return productConfigurationChanged ? { changed: true, books: changedIds, productConfigurationChanged: true } : { changed: true, books: changedIds };
   }
@@ -169,6 +180,7 @@ export class RemoteMediaSource {
     if (!this.pendingUpdate) return false;
     this.catalog = this.pendingUpdate.catalog;
     this.productConfiguration = this.pendingUpdate.productConfiguration;
+    for (const id of this.pendingUpdate.changedIds || []) { this.books.delete(id); this.manifestTexts.delete(id); }
     for (const [id, entry] of this.pendingUpdate.books) { this.books.set(id, entry.manifest); this.manifestTexts.set(id, entry.manifestText); }
     this.fileHashes.clear();
     for (const [id, manifest] of this.books) {

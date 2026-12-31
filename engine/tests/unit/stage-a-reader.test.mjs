@@ -102,3 +102,31 @@ test('an invalid experience configuration does not replace a cached valid snapsh
   assert.equal(result.status, 'cached');
   assert.equal(store.get('k'), saved);
 });
+
+test('validated saved configuration can be restored before any network request', async () => {
+  const { readCachedStageAProductConfiguration } = await import('../../js/stage-a-reader.js');
+  let network = 0; let restored = null;
+  const catalog = { product_config: { schema_version: 1 }, books: [] };
+  const storage = { getItem: () => JSON.stringify({catalog, files:[['registry/products.csv','content']]}) };
+  const source = { async loadCatalog() { network++; throw new Error('unexpected network'); }, restoreProductConfiguration(snapshot) { restored = snapshot; return true; } };
+  const verifySnapshot = async ({catalog,files}) => ({catalog,files});
+  const result = await readCachedStageAProductConfiguration({source,storage,cacheKey:'test',verifySnapshot});
+  assert.equal(result.status,'cached'); assert.equal(network,0); assert.equal(restored.files.get('registry/products.csv'),'content');
+});
+
+test('local Media selections never restore a same-name saved remote snapshot', async () => {
+  const { readCachedStageAProductConfiguration } = await import('../../js/stage-a-reader.js');
+  let read = false;
+  const storage = { getItem() { read=true; return '{}'; } };
+  assert.equal(await readCachedStageAProductConfiguration({source:{label:'media'},storage}),null);
+  assert.equal(read,false);
+});
+
+test('invalid saved snapshots are ignored before any catalog is restored', async () => {
+  const { readCachedStageAProductConfiguration } = await import('../../js/stage-a-reader.js');
+  let restored = false;
+  const source = { restoreProductConfiguration() { restored=true; return true; } };
+  const storage = { getItem:()=>JSON.stringify({catalog:{},files:[['x','bad']]}) };
+  assert.equal(await readCachedStageAProductConfiguration({source,storage,verifySnapshot:async()=>{throw new Error('bad hash');}}),null);
+  assert.equal(restored,false);
+});

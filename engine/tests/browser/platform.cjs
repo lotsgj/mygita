@@ -67,6 +67,27 @@ assert.equal(assetManifest.precache.some((name) => name.startsWith('products/') 
     context.setDefaultTimeout(30000);
     context.setDefaultNavigationTimeout(30000);
     await stubExternalAnalytics(context);
+    await context.addInitScript(() => {
+      const nativeFetch = window.fetch;
+      window.fetch = function(input, options) {
+        const url = typeof input === 'string' ? input : input?.url;
+        if (sessionStorage.getItem('__TEST_HOLD_MEDIA_CATALOG__') === '1' && String(url).includes('/catalog.json?')) return new Promise((resolve, reject) => { window.__TEST_RELEASE_MEDIA_CATALOG__ = () => { sessionStorage.removeItem('__TEST_HOLD_MEDIA_CATALOG__'); nativeFetch.call(window,input,options).then(resolve,reject); }; });
+        if (sessionStorage.getItem('__TEST_HOLD_GITA_CORE__') === '1' && String(url).includes('/book/bhagavad-gita/verses/master_sa.csv')) return new Promise((resolve, reject) => { window.__TEST_RELEASE_GITA_CORE__ = () => { sessionStorage.removeItem('__TEST_HOLD_GITA_CORE__'); nativeFetch.call(window,input,options).then(resolve,reject); }; });
+        if (sessionStorage.getItem('__TEST_HOLD_YOGA_AUDIO_SUCCESS__') === '1' && String(url).includes('/book/bhagavad-gita/experience/gita-yoga/audio.csv')) return new Promise((resolve, reject) => { window.__TEST_RELEASE_YOGA_AUDIO_SUCCESS__ = () => { sessionStorage.removeItem('__TEST_HOLD_YOGA_AUDIO_SUCCESS__'); nativeFetch.call(window,input,options).then(resolve,reject); }; });
+        if (sessionStorage.getItem('__TEST_FAIL_YOGA_AUDIO__') === '1' && String(url).includes('/book/bhagavad-gita/experience/gita-yoga/audio.csv')) return Promise.reject(new Error('Simulated immediately missing optional audio'));
+        if (sessionStorage.getItem('__TEST_HOLD_YOGA_AUDIO__') === '1' && String(url).includes('/book/bhagavad-gita/experience/gita-yoga/audio.csv')) return new Promise((resolve, reject) => { window.__TEST_RELEASE_YOGA_AUDIO__ = () => { sessionStorage.removeItem('__TEST_HOLD_YOGA_AUDIO__'); reject(new Error('Simulated missing optional audio')); }; });
+        if (sessionStorage.getItem('__TEST_HOLD_PURUSHA_CORE__') === '1' && String(url).includes('/book/purusha-sukta/verses/master_sa.csv')) return new Promise((resolve, reject) => { const release = () => { sessionStorage.removeItem('__TEST_HOLD_PURUSHA_CORE__'); nativeFetch.call(window,input,options).then(resolve,reject); }; (window.__TEST_PURUSHA_GATES__ ||= []).push(release); window.__TEST_RELEASE_PURUSHA_CORE__ = release; });
+
+        if (sessionStorage.getItem('__TEST_BLOCK_PURUSHA_REGISTRY__') === '1' && String(url).includes('/book/purusha-sukta/runtime/registry/')) { window.__TEST_BLOCKED_REGISTRIES__ = (window.__TEST_BLOCKED_REGISTRIES__ || 0) + 1; return Promise.reject(new Error('Simulated unavailable registry')); }
+        if (sessionStorage.getItem('__TEST_EMPTY_KN_MEANING__') === '1' && String(url).includes('/book/bhagavad-gita/verses/master_kn.csv')) return nativeFetch.call(this, input, options).then(async (response) => {
+          const lines = (await response.text()).split('\n'); const index = lines.findIndex((line) => line.startsWith('1#1#1.1#'));
+          if (index >= 0) { const fields = lines[index].split('#'); fields[4] = ''; lines[index] = fields.join('#'); }
+          return new Response(lines.join('\n'), {status:response.status, headers:response.headers});
+        });
+        return nativeFetch.call(this, input, options);
+      };
+    });
+
     await context.addInitScript((pid) => {
       window.__MYGITA_TEST_PROFILE_NAMES = { [pid]: 'Product Regression' };
       window.__MYGITA_PROFILE_API__ = {
@@ -195,6 +216,7 @@ assert.equal(assetManifest.precache.some((name) => name.startsWith('products/') 
       }
     }
   }
+  await require('./stage-b-history-integration.cjs')({ page, context, base, cases, mediaRoot });
   await page.goto(`${base}docs.html`, { waitUntil: 'networkidle' });
   await page.locator('.docs-article h1').waitFor();
   assert.equal(await page.locator('.docs-article h1').innerText(), 'Welcome to Rachana');

@@ -106,27 +106,28 @@ const server = http.createServer((req, res) => {
     await seen;
     assert.equal(await page.locator('#diksoochi').isVisible(), true, 'Home is interactive before registry files finish');
     assert.equal(manifestRequests, 0, 'Home does not request book manifests');
-    const before = await page.locator(`[data-product-id="${candidate.productId}"]`).innerText();
+    assert.equal(await page.locator('[data-experience-card]').count(), 0, 'unvalidated Media does not expose experience cards');
+    release();
+    await page.waitForFunction(() => window.__MYGITA_STAGE_A_DIAGNOSTICS__?.status === 'fresh');
+    await page.waitForFunction((id) => document.querySelector(`[data-product-id="${id}"]`)?.textContent === 'Different staged name', candidate.productId);
     await page.locator(`[data-product-id="${candidate.productId}"]`).click();
     await page.locator(`#${candidate.experience}-link`).click();
     await page.locator('#experience-detail-action').click();
     await page.locator('#sid-label').waitFor({ state: 'visible' });
     const verse = await page.locator('#sid-label').innerText();
-    assert.ok(verse, 'the first verse opens while registry files are still delayed');
-    release();
-    await page.waitForFunction(() => window.__MYGITA_STAGE_A_DIAGNOSTICS__?.status === 'fresh');
+    assert.ok(verse, 'the first verse opens after registry validation');
     await page.waitForFunction((id) => window.__MYGITA_STAGE_A_DIAGNOSTICS__?.checkedBooks?.includes(id), book);
     assert.deepEqual(await page.evaluate(() => window.__MYGITA_STAGE_A_DIAGNOSTICS__.parity), []);
     assert.equal(manifestRequests, 1, 'the opened book manifest is fetched once');
     assert.equal(await page.locator('#sid-label').innerText(), verse, 'background validation does not change the verse');
     await page.keyboard.press('a');
     await page.locator('#diksoochi').waitFor({ state: 'visible' });
-    assert.equal(await page.locator(`[data-product-id="${candidate.productId}"]`).innerText(), before, 'Stage A keeps app names visible');
+    assert.equal(await page.locator(`[data-product-id="${candidate.productId}"]`).innerText(), 'Different staged name', 'Home uses the validated Media name');
     corrupt = true;
     await page.goto(`${base}?view=diksoochi`, { waitUntil: 'domcontentloaded' });
     await page.locator('#diksoochi').waitFor({ state: 'visible' });
     await page.waitForFunction(() => window.__MYGITA_STAGE_A_DIAGNOSTICS__?.status === 'cached');
-    assert.equal(await page.locator(`[data-product-id="${candidate.productId}"]`).innerText(), before, 'bad metadata keeps app names visible');
+    assert.equal(await page.locator(`[data-product-id="${candidate.productId}"]`).innerText(), 'Different staged name', 'bad metadata keeps the last validated Media name');
     corrupt = false;
     assert.deepEqual(errors, []);
     const filePage = await context.newPage();
@@ -159,7 +160,7 @@ const server = http.createServer((req, res) => {
     await filePage.locator('#diksoochi').waitFor({ state: 'visible' });
     try { await filePage.waitForFunction(() => window.__MYGITA_STAGE_A_DIAGNOSTICS__?.status === 'fresh'); }
     catch (error) { throw new Error(`File-mode Stage A did not load: ${await filePage.locator('#home-collections-error').textContent()}; diagnostic: ${JSON.stringify(await filePage.evaluate(() => window.__MYGITA_STAGE_A_DIAGNOSTICS__))}; page errors: ${fileErrors.join('; ')}`, { cause: error }); }
-    assert.equal(await filePage.locator(`[data-product-id="${candidate.productId}"]`).innerText(), before, 'file-mode Stage A retains app names');
+    assert.equal(await filePage.locator(`[data-product-id="${candidate.productId}"]`).innerText(), 'Different staged name', 'file-mode Home uses validated Media names');
     assert.deepEqual(fileErrors, []);
     await filePage.close();
     console.log('PASS: Stage A background registry load, cached fallback and file mode');

@@ -11,35 +11,60 @@ export const STAGE_A_REGISTRY_HEADERS = Object.freeze({
   experience_names: Object.freeze(['book_id', 'experience_id', 'name', 'kicker', 'note', 'description', 'features'])
 });
 
+export const STAGE_B_BOOK_EXPERIENCE_HEADERS = Object.freeze(['book_id', 'experience_id', 'template_id', 'order', 'card_image_url']);
+export const STAGE_B_PRODUCT_BOOK_EXPERIENCE_HEADERS = Object.freeze(['product_id', 'book_id', 'experience_id', 'enabled']);
+
 export function validateStageARegistries({ catalog, files }) {
   const blocking = []; const warnings = []; const config = catalog?.product_config;
   const add = (message, path = 'catalog.json') => blocking.push({ code: 'invalid_configuration', path, message });
   if (!config) return { blocking, warnings };
-  const allowed = ['schema_version', ...Object.keys(STAGE_A_REGISTRY_HEADERS)];
-  if (config.schema_version !== 1 || Object.keys(config).some((key) => !allowed.includes(key))) { add('Invalid product configuration declaration.'); return { blocking, warnings }; }
+  const isV2 = config.schema_version === 2;
+  const allowed = ['schema_version', ...Object.keys(STAGE_A_REGISTRY_HEADERS), ...(isV2 ? ['product_book_experiences', 'card_image_hashes'] : [])];
+  if (![1, 2].includes(config.schema_version) || Object.keys(config).some((key) => !allowed.includes(key))) { add('Invalid product configuration declaration.'); return { blocking, warnings }; }
+  if (isV2) {
+    const hashes = config.card_image_hashes;
+    if (!hashes || typeof hashes !== 'object' || Array.isArray(hashes)) add('Invalid card image hash map.');
+    else for (const [path, hash] of Object.entries(hashes)) {
+      const parts = path.split('/');
+      if (parts[0] !== 'image' || parts.length < 2 || parts.some((part) => !part || part === '.' || part === '..') || path.includes('\\') || !/^[a-f0-9]{64}$/.test(String(hash))) add(`Invalid card image hash for ${path}.`);
+    }
+  }
   const read = (reference, kind) => {
     if (!reference || Object.keys(reference).some((key) => !['path', 'hash'].includes(key)) || !/^registry\/.+/.test(reference.path || '') || !/^[a-f0-9]{64}$/.test(reference.hash || '')) { add(`Invalid ${kind} reference.`); return []; }
     try {
       if (!files.has(reference.path)) throw new Error(`Missing ${reference.path}.`);
-      return parseCollectionTable(files.get(reference.path), STAGE_A_REGISTRY_HEADERS[kind], reference.path).rows;
+      const headers = kind === 'product_book_experiences' ? STAGE_B_PRODUCT_BOOK_EXPERIENCE_HEADERS : (isV2 && kind === 'book_experiences' ? STAGE_B_BOOK_EXPERIENCE_HEADERS : STAGE_A_REGISTRY_HEADERS[kind]);
+      return parseCollectionTable(files.get(reference.path), headers, reference.path).rows;
     } catch (error) { add(error.message, reference.path); return []; }
   };
   const products = read(config.products, 'products');
   const links = read(config.product_books, 'product_books');
   const experiences = read(config.book_experiences, 'book_experiences');
+  if (isV2 && config.card_image_hashes && typeof config.card_image_hashes === 'object') for (const row of experiences) if (row.card_image_url && !/^[a-f0-9]{64}$/.test(String(config.card_image_hashes[row.card_image_url] || ''))) add(`Missing card image hash for ${row.card_image_url}.`, config.book_experiences?.path);
+  const associations = isV2 ? read(config.product_book_experiences, 'product_book_experiences') : null;
   const validateOrder = (rows, fields, groups, path) => {
     const keys = new Set(); const orders = new Set();
     for (const row of rows) {
       const key = fields.map((field) => row[field]).join(':'); const orderKey = [...groups.map((field) => row[field]), row.order].join(':');
       if (fields.some((field) => !row[field]) || keys.has(key)) add(`Missing or duplicate identifier ${key}.`, path);
       if (!/^[1-9]\d*$/.test(row.order) || orders.has(orderKey)) add(`Invalid or duplicate order ${row.order}.`, path);
-      if (!['true', 'false'].includes(row.enabled)) add(`Invalid enabled value ${row.enabled}.`, path);
+      if (Object.hasOwn(row, 'enabled') && !['true', 'false'].includes(row.enabled)) add(`Invalid enabled value ${row.enabled}.`, path);
       keys.add(key); orders.add(orderKey);
     }
   };
   validateOrder(products, ['product_id'], [], config.products?.path);
   validateOrder(links, ['product_id', 'book_id'], ['product_id'], config.product_books?.path);
   validateOrder(experiences, ['book_id', 'experience_id'], ['book_id'], config.book_experiences?.path);
+  if (associations) {
+    const seen = new Set();
+    for (const row of associations) {
+      const key = [row.product_id, row.book_id, row.experience_id].join('\u0000');
+      if (seen.has(key) || !links.some((link) => link.product_id === row.product_id && link.book_id === row.book_id) || !experiences.some((entry) => entry.book_id === row.book_id && entry.experience_id === row.experience_id) || !['true', 'false'].includes(row.enabled)) add('Invalid or duplicate product/book/experience association.', config.product_book_experiences?.path);
+      seen.add(key);
+    }
+    for (const link of links) for (const entry of experiences.filter((item) => item.book_id === link.book_id)) if (!associations.some((row) => row.product_id === link.product_id && row.book_id === link.book_id && row.experience_id === entry.experience_id)) warnings.push({ code: 'not_offered', path: config.product_book_experiences?.path, message: `Experience ${link.product_id}/${link.book_id}/${entry.experience_id} is not offered.` });
+    for (const row of products.filter((item) => item.enabled === 'true')) if (!links.some((link) => link.product_id === row.product_id && link.enabled === 'true' && associations.some((entry) => entry.product_id === row.product_id && entry.book_id === link.book_id && entry.enabled === 'true'))) warnings.push({ code: 'empty_product', path: config.products?.path, message: `Enabled product ${row.product_id} has no available experiences.` });
+  }
   const bookIds = new Set((catalog.books || []).map((book) => book.book_id));
   for (const row of links) if (!products.some((product) => product.product_id === row.product_id) || !bookIds.has(row.book_id)) add('Unknown product or book association.', config.product_books?.path);
   for (const row of experiences) if (!bookIds.has(row.book_id) || !row.template_id) add('Unknown book or missing template.', config.book_experiences?.path);
@@ -49,7 +74,7 @@ export function validateStageARegistries({ catalog, files }) {
   }
   for (const row of products) for (const prefix of ['default', 'journey']) {
     const book = row[`${prefix}_book_id`]; const experience = row[`${prefix}_experience_id`];
-    if (Boolean(book) !== Boolean(experience) || (book && (!links.some((link) => link.product_id === row.product_id && link.book_id === book && link.enabled === 'true') || !experiences.some((entry) => entry.book_id === book && entry.experience_id === experience && entry.enabled === 'true')))) add(`Invalid ${prefix} experience.`, config.products?.path);
+    if (Boolean(book) !== Boolean(experience) || (book && (!links.some((link) => link.product_id === row.product_id && link.book_id === book && (isV2 || link.enabled === 'true')) || !experiences.some((entry) => entry.book_id === book && entry.experience_id === experience && (isV2 || entry.enabled === 'true')) || (isV2 && !associations.some((entry) => entry.product_id === row.product_id && entry.book_id === book && entry.experience_id === experience))))) add(`Invalid ${prefix} experience.`, config.products?.path);
   }
   for (const [kind, keys, source] of [['product_names', ['product_id'], products], ['book_names', ['book_id'], links], ['experience_names', ['book_id', 'experience_id'], experiences]]) {
     const names = config[kind];
@@ -59,6 +84,7 @@ export function validateStageARegistries({ catalog, files }) {
       for (const row of rows) {
         const key = keys.map((field) => row[field]).join(':');
         if (seen.has(key) || !source.some((entry) => keys.every((field) => entry[field] === row[field]))) add(`Duplicate or unknown name ${key}.`, reference.path);
+        if (language === 'en' && !String(row.name || '').trim()) add(`Blank English name ${key}.`, reference.path);
         seen.add(key);
       }
       if (language === 'en') for (const row of source) { const key = keys.map((field) => row[field]).join(':'); if (!seen.has(key)) add(`Missing English name ${key}.`, reference.path); }

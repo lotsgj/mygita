@@ -1,4 +1,4 @@
-import { setCollectionRoot } from './collection-data.js';
+import { setCollectionRoot, parseCollectionTable } from './collection-data.js';
 import { CollectionSource, CollectionSourceRequiredError, CollectionSourceSupersededError } from './collection-source.js';
 import { MediaFolderStore, directoryPermission } from '../media-folder-store.js';
 import { ProfileStore } from '../profile-store.js';
@@ -13,16 +13,18 @@ import { GoogleAnalyticsAdapter } from '../events/google-analytics-adapter.js';
 import { SentryAdapter } from '../events/sentry-adapter.js';
 import { profileAnalyticsContext } from '../events/profile-analytics.js';
 import { PwaManager } from '../pwa.js';
-import { readStageAProductConfiguration, compareStageAStructure, compareStageAExperienceConfigurations } from '../stage-a-reader.js';
+import { readStageAProductConfiguration, readCachedStageAProductConfiguration, compareStageAStructure, compareStageAExperienceConfigurations } from '../stage-a-reader.js';
+import { projectMediaCatalog, materializeMediaProducts } from '../stage-b-catalog.js';
 import { verifyFreshCompatibleCatalog } from '../media-source.js';
 import { AudioPlayer } from './audio-player.js';
-import { configureExperiences, getExperience, availableExperiences } from './renderers/registry.js';
+import { configureExperiences, getExperience, availableExperiences, makeExperience } from './renderers/registry.js';
 import { AboutDialog } from '../shared/about-dialog.js';
 import { I18n } from '../i18n/i18n.js';
 import { VersionHistoryStore } from '../version-history.js';
 import { distribution, setDistribution } from '../distribution.js';
-import { resolvePanelLanguages, languageLabel } from '../language-model.js';
+import { resolvePanelLanguages, languageLabel, normalizePanels } from '../language-model.js';
 import { splitReference, createVerseReference } from './verse-reference.js';
+import { chooseContinue, chooseLastView, legacyExperienceLocation } from '../stage-b-history.js';
 import { readNavigationModel, selectNavigationState, stepNavigationSid } from './navigation-views.js';
 
 const state = {
@@ -57,7 +59,7 @@ const params = new URLSearchParams(location.search);
 let play = params.get('play');
 let requestedSid = params.get('sid');
 let requestedLanguage = params.get('lang');
-let requestedCollection = params.get('collection');
+let requestedCollection = params.get('book') || params.get('collection');
 let requestedProduct = params.get('product');
 const explicitLocationRequested = params.has('play') || params.has('sid') || params.has('lang') || params.has('product');
 const appVersion = document.querySelector('meta[name="app-version"]')?.content || 'dev';
@@ -99,7 +101,7 @@ else if (initialProduct.files || globalThis.__VERSES_DATA_FILES__) collectionSou
 function mergedTranslations(productTranslations = {}) {
   const languages = new Set([...Object.keys(productTranslations || {}), ...Object.keys(appConfig.translations || {})]);
   return Object.fromEntries([...languages].map((language) => [language, {
-    ...(productTranslations?.[language] || {}),
+    ...Object.fromEntries(Object.entries(productTranslations?.[language] || {}).filter(([key]) => !['loading.title', 'data.title', 'data.description', 'profile.contentLanguage', 'validation.contentLanguage'].includes(key))),
     ...(appConfig.translations?.[language] || {})
   }]));
 }
@@ -115,7 +117,12 @@ const mediaFolderStore = new MediaFolderStore({ databaseName: `${platformId}-loc
 let rememberedMediaFolder = null;
 let mediaSelectionRequest = 0;
 let experienceLoadRequest = 0;
-const MEDIA_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+let savedOpenRequest = 0;
+function invalidateSavedOpen() {
+  savedOpenRequest += 1;
+  document.querySelectorAll('.saved-open-busy').forEach((node) => { node.removeAttribute('aria-busy'); node.classList.remove('saved-open-busy'); });
+}
+let stageBHistoryCleanupScheduled = false;
 const MEDIA_CHECK_KEY = `${platformId}-last-media-check`;
 let mediaCheckPromise = null;
 const eventBus = new EventBus({
@@ -126,8 +133,9 @@ const eventBus = new EventBus({
     displayMode: matchMedia('(display-mode: standalone)').matches ? 'standalone' : 'browser'
   })
 });
-eventBus.subscribe(new ResumeAdapter({ store: profileStore }));
-eventBus.subscribe(new DiksoochiAdapter({ store: profileStore }));
+const localEventIdentity = { profileProvider: () => state.activeProfile, locationProvider: () => ({ product: state.activeProductId, book: state.dataset?.contentSource?.bookId || state.collectionId || '' }) };
+eventBus.subscribe(new ResumeAdapter({ store: profileStore, ...localEventIdentity }));
+eventBus.subscribe(new DiksoochiAdapter({ store: profileStore, ...localEventIdentity }));
 const clarityAdapter = new ClarityAdapter({ projectId: clarityProjectId });
 const googleAnalyticsAdapter = new GoogleAnalyticsAdapter({ measurementId: gaMeasurementId });
 eventBus.subscribe(clarityAdapter);
@@ -159,6 +167,8 @@ buildLanguageOptions();
 
 function setInterfaceLanguage(language) {
   i18n.setLanguage(language);
+  const snapshot = collectionSource.mediaSource?.productConfiguration;
+  if (snapshot) applyMediaProjection(snapshot).catch((error) => console.warn('Media product configuration unavailable:', error));
   aboutDialog.refresh();
   if (state.dataset && state.renderer) {
     buildChapterList();
@@ -202,7 +212,65 @@ function syncAnalyticsIdentity(profile) {
   googleAnalyticsAdapter.setProfileIdentity(analyticsPid);
 }
 
+function showMediaConnectionPrompt(source) {
+  const list = document.getElementById('experience-list'); list.replaceChildren();
+  const message = document.createElement('p'); message.textContent = i18n.t('media.firstOffline');
+  const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = i18n.t('media.tryAgain');
+  retry.addEventListener('click', () => { stageAInspections.delete(source); scheduleStageAInspection(); });
+  list.append(message, retry); document.getElementById('product-list').replaceChildren(); document.getElementById('book-list').replaceChildren();
+  document.getElementById('continue-journey-link').hidden = true;
+}
+
 const stageAInspections = new WeakMap();
+const mediaBookSelection = new Map();
+let mediaSavedSelections = {};
+let mediaResumeRecord = null;
+let mediaProjection = null;
+async function applyMediaProjection(snapshot, { force = false } = {}) {
+  const language = i18n.language || state.activeProfile?.interfaceLanguage || 'en';
+  const graph = await projectMediaCatalog(snapshot, { language });
+  const source = collectionSource.mediaSource;
+  await Promise.all(graph.flatMap((product) => product.books.flatMap((book) => book.experiences.map(async (entry) => {
+    if (!entry.card_image_url) return;
+    try {
+      const hash = snapshot.catalog.product_config.card_image_hashes?.[entry.card_image_url];
+      if (hash && source?.fileHashes) source.fileHashes.set(entry.card_image_url, hash);
+      entry.cardImage = await source.resolveMedia(entry.card_image_url);
+    } catch (_) { entry.cardImage = ''; }
+  }))));
+  if (!graph.length) {
+    mediaProjection = { graph: [], products: [] };
+    if (!play) { document.getElementById('product-list').replaceChildren(); document.getElementById('book-list').replaceChildren(); document.getElementById('experience-list').replaceChildren(); document.getElementById('continue-journey-link').hidden = true; }
+    return;
+  }
+  const next = materializeMediaProducts(graph, products, { language });
+  if (!force && play && state.dataset) { mediaProjection = { graph, products: next }; return; }
+  mediaProjection = { graph, products: next };
+  products = next;
+  if (!products.some((product) => product.id === state.activeProductId)) state.activeProductId = products[0].id;
+  const current = activeProduct();
+  if (!current?.config) return;
+  setDistribution(current.config);
+  configureExperiences(distribution());
+  renderProductPills(); renderBookPills(); renderExperienceCards();
+}
+function mediaBookSelectionKey(productId) { return `${String(state.activeProfile?.pid || '')}:${String(productId || '')}`; }
+function selectedMediaBook(product = activeProduct()) {
+  const books = product?.books || [];
+  const selected = mediaBookSelection.get(mediaBookSelectionKey(product?.id));
+  return books.find((book) => book.id === selected) || books.find((book) => book.id === mediaProjection?.graph.find((entry) => entry.id === product?.id)?.defaultExperience?.bookId) || books[0] || null;
+}
+function renderBookPills() {
+  const list = document.getElementById('book-list');
+  const product = activeProduct(); const books = product?.books || []; const selected = selectedMediaBook(product);
+  list.replaceChildren(...books.map((book) => {
+    const node = document.createElement(books.length === 1 ? 'span' : 'button');
+    node.className = 'product-pill'; node.textContent = book.name;
+    if (books.length > 1) { node.type = 'button'; node.dataset.bookId = book.id; node.setAttribute('aria-pressed', String(book.id === selected?.id)); }
+    return node;
+  }));
+}
+
 function scheduleStageAInspection(bookId = '') {
   const source = collectionSource.mediaSource;
   if (!source) return;
@@ -213,11 +281,21 @@ function scheduleStageAInspection(bookId = '') {
       let storage = null; try { storage = globalThis.localStorage; } catch (_) {}
       const key = `${platformId}-stage-a-config:${source.label}`;
       try {
-        const result = await readStageAProductConfiguration({ source, storage, cacheKey: key });
-        const parity = result.snapshot ? compareStageAStructure(result.snapshot, products) : [];
+        const cached = await readCachedStageAProductConfiguration({ source, storage, cacheKey: key });
+        const result = cached || await readStageAProductConfiguration({ source, storage, cacheKey: key });
+        const parity = result.snapshot?.catalog?.product_config?.schema_version === 1 ? compareStageAStructure(result.snapshot, products) : [];
         globalThis.__MYGITA_STAGE_A_DIAGNOSTICS__ = { status: result.status, parity };
         if (result.error || parity.length) console.warn('Media product configuration diagnostic:', result.error?.message || parity);
+        if (result.snapshot && source === collectionSource.mediaSource) await applyMediaProjection(result.snapshot);
+        if (!result.snapshot && result.status !== 'legacy' && !play && source === collectionSource.mediaSource) {
+          showMediaConnectionPrompt(source);
+        } else if (result.snapshot) document.getElementById('continue-journey-link').hidden = false;
+        inspection.complete = true; inspection.result = result;
         resolve(result);
+        if (cached && source === collectionSource.mediaSource) {
+          checkForMediaUpdates();
+        }
+        if ((result.snapshot || result.status === 'legacy') && !play && state.activeProfile && visibleView() === 'diksoochi') setTimeout(() => startRequestedExperience(), 0);
       } catch (error) {
         if (error?.code === 'KIT_UPDATE_REQUIRED') { pwa.requireUpdate(error.minimumKitVersion); showOnly('required-update'); }
         else console.warn('Media product configuration unavailable:', error);
@@ -229,7 +307,7 @@ function scheduleStageAInspection(bookId = '') {
   if (!bookId || inspection.books.has(bookId)) return;
   inspection.books.add(bookId);
   inspection.promise.then((result) => {
-    if (!result?.snapshot || result.status !== 'fresh') return;
+    if (!result?.snapshot || result.status !== 'fresh' || result.snapshot.catalog.product_config.schema_version !== 1) return;
     requestAnimationFrame(() => setTimeout(async () => {
       const readAppText = async (product, path) => {
         if (!product.path || location.protocol === 'file:') return '';
@@ -249,6 +327,10 @@ function showOnly(id) {
   ['profile-setup', 'profile-selection', 'diksoochi', 'journey-details', 'loading', 'error', 'data-chooser', 'required-update', 'app'].forEach((name) => {
     document.getElementById(name).hidden = name !== id;
   });
+  if (id === 'diksoochi' && !stageBHistoryCleanupScheduled) {
+    stageBHistoryCleanupScheduled = true;
+    setTimeout(() => profileStore.cleanupStageBHistory().catch(() => {}), 0);
+  }
   if (id === 'diksoochi' || id === 'app') scheduleStageAInspection(id === 'app' ? (state.dataset?.contentSource?.bookId || state.collectionId || '') : '');
 }
 
@@ -279,28 +361,29 @@ function journeyItems() {
 function syncJourneyInteraction({ focus = false } = {}) {
   const items = journeyItems();
   if (!items.length) return;
-  if (!items.some((item) => item.dataset.journeySid === state.focusedJourneySid)) state.focusedJourneySid = items[0].dataset.journeySid;
+  if (!items.some((item) => item.dataset.journeyKey === state.focusedJourneySid)) state.focusedJourneySid = items[0].dataset.journeyKey;
   document.querySelectorAll('[data-journey-sid]').forEach((item) => {
-    const expanded = item.dataset.journeySid === state.expandedJourneySid;
+    const expanded = item.dataset.journeyKey === state.expandedJourneySid;
     item.setAttribute('aria-expanded', String(expanded));
-    item.tabIndex = item.dataset.journeySid === state.focusedJourneySid && items.includes(item) ? 0 : -1;
+    item.tabIndex = item.dataset.journeyKey === state.focusedJourneySid && items.includes(item) ? 0 : -1;
   });
   document.querySelectorAll('[data-journey-detail]').forEach((detail) => {
     detail.hidden = detail.dataset.journeyDetail !== state.expandedJourneySid;
   });
-  if (focus) items.find((item) => item.dataset.journeySid === state.focusedJourneySid)?.focus();
+  if (focus) items.find((item) => item.dataset.journeyKey === state.focusedJourneySid)?.focus();
 }
 
 function toggleJourneyItem(sid) {
   state.focusedJourneySid = sid;
   state.expandedJourneySid = state.expandedJourneySid === sid ? null : sid;
   syncJourneyInteraction({ focus: true });
+  if (state.expandedJourneySid) loadJourneyText(state.expandedJourneySid);
 }
 
 function moveJourneyFocus(key) {
   const items = journeyItems();
   if (!items.length) return;
-  const current = Math.max(0, items.findIndex((item) => item.dataset.journeySid === state.focusedJourneySid));
+  const current = Math.max(0, items.findIndex((item) => item.dataset.journeyKey === state.focusedJourneySid));
   let next = current;
   if (key === 'Home') next = 0;
   else if (key === 'End') next = items.length - 1;
@@ -313,15 +396,16 @@ function moveJourneyFocus(key) {
     else if (key === 'ArrowUp') next = Math.max(0, current - columns);
     else if (key === 'ArrowDown') next = Math.min(items.length - 1, current + columns);
   }
-  state.focusedJourneySid = items[next].dataset.journeySid;
+  state.focusedJourneySid = items[next].dataset.journeyKey;
   syncJourneyInteraction({ focus: true });
 }
 
 function handleJourneyKeydown(event) {
+  if (event.target.closest('[data-journey-open]')) return false;
   const item = event.target.closest('[data-journey-sid]');
   if ((event.key === 'Enter' || event.key === ' ') && item) {
     event.preventDefault();
-    toggleJourneyItem(item.dataset.journeySid);
+    toggleJourneyItem(item.dataset.journeyKey);
     return true;
   }
   if (item && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
@@ -344,139 +428,118 @@ function handleJourneyKeydown(event) {
 }
 
 function returnFromJourney() {
+  invalidateSavedOpen();
   state.expandedJourneySid = null;
   const target = state.journeyReturnView === 'app' && state.dataset ? 'app' : 'diksoochi';
   showOnly(target);
   requestAnimationFrame(() => document.getElementById(state.journeyReturnFocus)?.focus());
 }
 
-function renderJourneyDetails(rows, dataset) {
-  const bySid = new Map(dataset.rows.map((row) => [row.sid, row]));
+function createJourneyOpenIcon(key) {
+  const button = document.createElement('button');
+  button.type = 'button'; button.className = 'journey-open-icon'; button.dataset.journeyOpen = key;
+  button.setAttribute('aria-label', i18n.t('diksoochi.openVerse')); button.title = i18n.t('diksoochi.openVerse');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', 'M5 12h13m-5-5 5 5-5 5'); path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor'); path.setAttribute('stroke-width', '2'); path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round');
+  svg.append(path); button.append(svg); return button;
+}
+
+function renderJourneyDetails(rows) {
   const cards = document.getElementById('journey-cards');
   const table = document.getElementById('journey-table-body');
-  cards.textContent = '';
-  table.textContent = '';
-  rows.forEach((engagement) => {
-    const verse = bySid.get(engagement.sid);
-    const source = splitReference(verse?.source.shloka);
-    const sanskrit = oneLine(source.verse);
-    const preferred = state.activeProfile.contentLanguage;
-    const meaning = oneLine(verse?.languages[preferred]?.meaning || verse?.languages.en?.meaning);
-    const card = document.createElement('article');
-    card.className = 'journey-card';
-    card.dataset.journeySid = engagement.sid;
-    card.setAttribute('role', 'button');
-    card.setAttribute('aria-label', `${engagement.sid}, ${i18n.t('diksoochi.count')} ${engagement.count}`);
-    const detailId = `journey-card-detail-${engagement.sid.replace('.', '-')}`;
-    card.setAttribute('aria-controls', detailId);
-    const cardHead = document.createElement('div');
-    cardHead.className = 'journey-card-head';
-    const sid = document.createElement('strong');
-    sid.textContent = engagement.sid;
-    const count = document.createElement('span');
-    count.className = 'journey-count';
-    count.textContent = String(engagement.count);
-    count.setAttribute('aria-label', `${i18n.t('diksoochi.count')}: ${engagement.count}`);
-    const indicator = document.createElement('i');
-    indicator.className = 'journey-chevron';
-    indicator.setAttribute('aria-hidden', 'true');
-    cardHead.append(sid, count, indicator);
-    const shloka = document.createElement('p');
-    shloka.className = 'journey-line journey-sanskrit';
-    shloka.lang = 'sa';
-    shloka.textContent = sanskrit;
-    shloka.title = sanskrit;
-    const meaningLine = document.createElement('p');
-    meaningLine.className = 'journey-line';
-    meaningLine.lang = preferred;
-    meaningLine.textContent = meaning;
-    meaningLine.title = meaning;
-    const cardDetail = document.createElement('div');
-    cardDetail.className = 'journey-expanded';
-    cardDetail.id = detailId;
-    cardDetail.dataset.journeyDetail = engagement.sid;
-    cardDetail.hidden = true;
-    const fullShloka = document.createElement('p');
-    fullShloka.className = 'journey-expanded-shloka';
-    fullShloka.lang = 'sa';
-    fullShloka.textContent = source.verse || '—';
-    const fullMeaning = document.createElement('p');
-    fullMeaning.lang = preferred;
-    fullMeaning.textContent = verse?.languages[preferred]?.meaning || verse?.languages.en?.meaning || '—';
-    const cardReference = createVerseReference(source.reference);
-    if (cardReference) cardDetail.append(cardReference);
-    cardDetail.append(fullShloka, fullMeaning);
-    card.append(cardHead, shloka, meaningLine, cardDetail);
-    cards.appendChild(card);
-
-    const tr = document.createElement('tr');
-    tr.className = 'journey-table-row';
-    tr.dataset.journeySid = engagement.sid;
-    tr.tabIndex = -1;
-    tr.setAttribute('aria-label', `${engagement.sid}, ${i18n.t('diksoochi.count')} ${engagement.count}`);
-    const tableDetailId = `journey-table-detail-${engagement.sid.replace('.', '-')}`;
-    tr.setAttribute('aria-controls', tableDetailId);
-    [engagement.sid, sanskrit, meaning, String(engagement.count)].forEach((value, index) => {
-      const cell = document.createElement(index === 0 ? 'th' : 'td');
-      cell.textContent = value;
-      if (index === 0) cell.scope = 'row';
-      if (index === 1 || index === 2) {
-        cell.className = 'journey-table-line';
-        cell.lang = index === 1 ? 'sa' : preferred;
-        cell.title = value;
-      }
-      if (index === 3) {
-        const rowIndicator = document.createElement('i');
-        rowIndicator.className = 'journey-chevron';
-        rowIndicator.setAttribute('aria-hidden', 'true');
-        cell.appendChild(rowIndicator);
-      }
-      tr.appendChild(cell);
-    });
-    const detailRow = document.createElement('tr');
-    detailRow.className = 'journey-table-detail';
-    detailRow.id = tableDetailId;
-    detailRow.dataset.journeyDetail = engagement.sid;
-    detailRow.hidden = true;
-    const detailCell = document.createElement('td');
-    detailCell.colSpan = 4;
-    const tableShloka = document.createElement('p');
-    tableShloka.className = 'journey-expanded-shloka';
-    tableShloka.lang = 'sa';
-    tableShloka.textContent = source.verse || '—';
-    const tableMeaning = document.createElement('p');
-    tableMeaning.lang = preferred;
-    tableMeaning.textContent = verse?.languages[preferred]?.meaning || verse?.languages.en?.meaning || '—';
-    const tableReference = createVerseReference(source.reference);
-    if (tableReference) detailCell.append(tableReference);
-    detailCell.append(tableShloka, tableMeaning);
-    detailRow.appendChild(detailCell);
-    table.append(tr, detailRow);
+  cards.textContent = ''; table.textContent = '';
+  state.journeyRows = new Map(rows.map((row) => [row.key, row]));
+  const unknown = i18n.t('diksoochi.notRecorded');
+  rows.forEach((row, index) => {
+    const productEntry = products.find((item) => item.id === row.productId);
+    const product = row.productId ? (productEntry ? productLabel(productEntry, i18n.language).name : row.productId) : unknown;
+    const book = row.bookId ? (productEntry?.books?.find((entry) => entry.id === row.bookId)?.name || row.bookId) : unknown;
+    const experienceId = row.experienceId || row.experience || '';
+    const definition = products.find((item) => item.id === row.productId)?.config?.experiences?.find((item) => item.id === experienceId);
+    const experience = definition?.label || experienceId || unknown;
+    const date = row.lastMeaningfulAt ? new Date(row.lastMeaningfulAt) : null;
+    const activity = date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString(i18n.language) : unknown;
+    const card = document.createElement('article'); card.className = 'journey-card';
+    card.dataset.journeySid = row.sid; card.dataset.journeyKey = row.key;
+    card.setAttribute('role', 'button'); card.setAttribute('aria-label', `${row.sid}, ${i18n.t('diksoochi.count')} ${row.count}`);
+    const detailId = `journey-card-detail-${index}`; card.setAttribute('aria-controls', detailId);
+    const head = document.createElement('div'); head.className = 'journey-card-head';
+    const sid = document.createElement('strong'); sid.textContent = row.sid;
+    const count = document.createElement('span'); count.className = 'journey-count'; count.textContent = String(row.count);
+    const indicator = document.createElement('i'); indicator.className = 'journey-chevron'; indicator.setAttribute('aria-hidden', 'true'); head.append(sid, count, indicator);
+    const identity = document.createElement('p'); identity.className = 'journey-line journey-identity'; identity.textContent = `${product} · ${book} · ${experience} · ${activity}`;
+    const detail = document.createElement('div'); detail.className = 'journey-expanded'; detail.id = detailId; detail.dataset.journeyDetail = row.key; detail.hidden = true;
+    const text = document.createElement('p'); text.className = 'journey-expanded-shloka'; text.lang = 'sa'; text.textContent = '—'; detail.append(text);
+    const meaning = document.createElement('p'); meaning.className = 'journey-expanded-meaning'; meaning.textContent = '—'; detail.append(meaning, createJourneyOpenIcon(row.key));
+    card.append(head, identity, detail); cards.append(card);
+    const tr = document.createElement('tr'); tr.className = 'journey-table-row'; tr.dataset.journeySid = row.sid; tr.dataset.journeyKey = row.key; tr.tabIndex = -1;
+    const tableDetailId = `journey-table-detail-${index}`; tr.setAttribute('aria-controls', tableDetailId);
+    [row.sid, product, book, experience, activity, String(row.count)].forEach((value, column) => { const cell = document.createElement(column ? 'td' : 'th'); cell.textContent = value; if (!column) cell.scope = 'row'; tr.append(cell); });
+    const detailRow = document.createElement('tr'); detailRow.className = 'journey-table-detail'; detailRow.id = tableDetailId; detailRow.dataset.journeyDetail = row.key; detailRow.hidden = true;
+    const cell = document.createElement('td'); cell.colSpan = 6; const full = document.createElement('p'); full.className = 'journey-expanded-shloka'; full.lang = 'sa'; full.textContent = '—';
+    const tableMeaning = document.createElement('p'); tableMeaning.className = 'journey-expanded-meaning'; tableMeaning.textContent = '—';
+    cell.append(full, tableMeaning, createJourneyOpenIcon(row.key)); detailRow.append(cell); table.append(tr, detailRow);
   });
 }
 
+async function loadJourneyText(key) {
+  const row = state.journeyRows?.get(key);
+  const book = row?.bookId || (row?.legacy ? legacyExperienceLocation(row.experience)?.book : null);
+  if (!book) return;
+  const setText = (source, meaning = '', unavailable = false, meaningLanguage = 'en') => {
+    document.querySelectorAll('[data-journey-detail]').forEach((detail) => {
+      if (detail.dataset.journeyDetail !== key) return;
+      const text = detail.querySelector('.journey-expanded-shloka');
+      text.textContent = unavailable ? i18n.t('diksoochi.contentUnavailable') : (source?.verse || '—');
+      const meaningNode = detail.querySelector('.journey-expanded-meaning');
+      meaningNode.textContent = meaning || '—'; meaningNode.lang = meaningLanguage;
+      detail.querySelector('.verse-source-reference')?.remove();
+      const reference = createVerseReference(source?.reference); if (reference) text.before(reference);
+    });
+  };
+  if (!collectionSource.mediaSource) { setText(null, '', true); return; }
+  try {
+    const manifest = await collectionSource.mediaSource.loadBook(book);
+    const masters = manifest.runtime_view?.verses?.masters || {};
+    if (!masters.sa) throw new Error('Verse text unavailable');
+    const readRow = async (path) => parseCollectionTable(await collectionSource.mediaSource.readText(path), null, 'verse master').rows.find((item) => item.sid === row.sid);
+    const verse = await readRow(masters.sa);
+    if (!verse) throw new Error('Verse unavailable');
+    const preferred = state.activeProfile?.contentLanguage || 'en';
+    let meaning = ''; let meaningLanguage = preferred;
+    for (const language of [...new Set([preferred, 'en'])]) {
+      if (!masters[language]) continue;
+      try { meaning = (await readRow(masters[language]))?.meaning?.trim() || ''; } catch (_) { /* Try English without hiding the Sanskrit. */ }
+      if (meaning) { meaningLanguage = language; break; }
+    }
+    setText(splitReference(verse.shloka), meaning, false, meaningLanguage);
+  } catch (_) { setText(null, '', true); }
+}
+
 async function openJourneyDetails() {
+  invalidateSavedOpen();
   const origin = visibleView();
   if (origin === 'app' || origin === 'diksoochi') {
     state.journeyReturnView = origin;
     state.journeyReturnFocus = origin === 'app' ? 'menu-button' : 'journey-details-button';
   }
-  if (collectionSource.requiresSelection) return requestLocalCollections();
   if (origin === 'app') {
     setMenuOpen(false);
     audioPlayer.pause();
+    await applyPendingMediaProjection();
   }
   showOnly('loading');
   try {
-    const [rows, savedView, dataset] = await Promise.all([
-      profileStore.getDiksoochiDetails(state.activeProfile.pid),
-      profileStore.getJourneyView(state.activeProfile.pid),
-      state.journeyDataset ? Promise.resolve(state.journeyDataset) : collectionSource.loadExperience(distribution().journeyExperience)
+    const [allRows, savedView] = await Promise.all([
+      profileStore.getStageBHistory(state.activeProfile.pid),
+      profileStore.getJourneyView(state.activeProfile.pid)
     ]);
-    state.journeyDataset = dataset;
+    const rows = allRows.filter((row) => row.legacy || row.productId === state.activeProductId);
     state.expandedJourneySid = null;
-    state.focusedJourneySid = rows[0]?.sid || null;
-    renderJourneyDetails(rows, dataset);
+    state.focusedJourneySid = rows[0]?.key || null;
+    renderJourneyDetails(rows);
     setJourneyView(savedView || (matchMedia('(max-width: 700px)').matches ? 'cards' : 'table'), { save: false });
     showOnly('journey-details');
   } catch (error) {
@@ -505,8 +568,9 @@ function syncHomeCollectionSource() {
   }
   document.getElementById('home-collections-error').textContent = '';
   document.querySelectorAll('#continue-journey-link, [data-experience-card]').forEach((link) => {
-    link.classList.toggle('needs-collections', !ready);
-    link.setAttribute('aria-disabled', String(!ready));
+    const canQueue = link.id === 'continue-journey-link' && link.dataset.savedPosition === 'true';
+    link.classList.toggle('needs-collections', !ready && !canQueue);
+    link.setAttribute('aria-disabled', String(!ready && !canQueue));
   });
 }
 
@@ -542,7 +606,7 @@ function renderProductPills() {
   if (!list) return;
   list.replaceChildren(...products.map((product) => {
     const button = document.createElement('button');
-    const label = productLabel(product, state.activeProfile?.contentLanguage || state.language);
+    const label = productLabel(product, state.activeProfile?.interfaceLanguage || i18n.language || 'en');
     button.type = 'button';
     button.className = 'product-pill';
     button.dataset.productId = product.id;
@@ -555,13 +619,24 @@ function renderProductPills() {
   }));
 }
 
+function experienceForBook(id, bookId = '') {
+  const base = getExperience(id);
+  const item = activeProduct()?.books?.find((book) => book.id === bookId)?.experiences.find((entry) => entry.id === id);
+  if (!base || !item) return base;
+  return makeExperience({ ...base, ...item, panels: base.panels });
+}
+
 function renderExperienceCards() {
-  document.getElementById('experience-list').replaceChildren(...availableExperiences().map(([id, experience]) => {
+  const selected = selectedMediaBook();
+  const allowed = selected ? new Set(selected.experiences.map((item) => item.id)) : null;
+  document.getElementById('experience-list').replaceChildren(...availableExperiences().filter(([id]) => !allowed || allowed.has(id)).map(([id, experience]) => {
+    const mediaExperience = selected?.experiences.find((item) => item.id === id);
+    if (mediaExperience) experience = { ...experience, ...mediaExperience, kickerKey: '', noteKey: '', descriptionKey: '', featuresKey: '' };
     const link = document.createElement('a');
     link.className = `experience-link ${experience.cardClass || ''}`.trim();
     link.id = id + '-link';
     link.dataset.experienceCard = id;
-    link.href = `?product=${encodeURIComponent(state.activeProductId)}&play=${encodeURIComponent(id)}`;
+    link.href = `?product=${encodeURIComponent(state.activeProductId)}&play=${encodeURIComponent(id)}${selected ? `&book=${encodeURIComponent(selected.id)}&collection=${encodeURIComponent(selected.id)}` : ''}`;
     link.style.setProperty('--experience-card-image', cssUrl(experience.cardImage));
     const kicker = document.createElement('small');
     kicker.textContent = experienceText(experience, 'kicker');
@@ -586,6 +661,7 @@ function activateDistribution(input) {
   aboutDialog.setBranding(appConfig.branding || {});
   renderExperienceCards();
   renderProductPills();
+  renderBookPills();
   buildLanguageOptions();
   return configured;
 }
@@ -602,11 +678,13 @@ function buildLanguageOptions() {
   }));
 }
 
-function activateProduct(productId, { updateUrl = true } = {}) {
+function activateProduct(productId, { updateUrl = true, preserveSavedOpen = false } = {}) {
+  if (!preserveSavedOpen) invalidateSavedOpen();
   const product = products.find((entry) => entry.id === productId);
   if (!product || !product.config) return null;
   state.dataset?.release?.();
   state.dataset = null;
+  state.experienceResumes.clear();
   state.renderer?.destroy?.();
   state.renderer = null;
   collectionSource.clear();
@@ -627,6 +705,7 @@ function activateProduct(productId, { updateUrl = true } = {}) {
     url.searchParams.delete('play');
     url.searchParams.delete('sid');
     url.searchParams.delete('collection');
+    url.searchParams.delete('book');
     history.replaceState({}, '', url);
   }
   syncHomeCollectionSource();
@@ -653,13 +732,22 @@ function requestLocalCollections() {
   document.getElementById('home-collections-button').focus({ preventScroll: true });
 }
 
-function openHomeExperience(link) {
+async function openHomeExperience(link) {
+  if (link.dataset.unsupported === 'true') { await pwa.checkForUpdate({ force: true }); if (pwa.registration?.waiting) pwa.applyUpdate(); else pwa.showStatus(i18n.t('navigation.updateRequired')); return; }
+  invalidateSavedOpen();
+  if (link.id === 'continue-journey-link' && link.dataset.savedPosition === 'true') {
+    const intent = savedOpenRequest; const profileId = state.activeProfile.pid;
+    const position = chooseContinue(await profileStore.getResume(profileId));
+    if (intent !== savedOpenRequest || state.activeProfile?.pid !== profileId) return;
+    if (position) return openSavedPosition(position, { busyTarget: link });
+  }
   if (collectionSource.requiresSelection) return requestLocalCollections();
   const destination = new URL(link.href, location.href);
   const destinationProduct = destination.searchParams.get('product');
   if (destinationProduct && destinationProduct !== state.activeProductId) activateProduct(destinationProduct, { updateUrl: false });
   play = destination.searchParams.get('play');
   requestedSid = destination.searchParams.get('sid');
+  requestedCollection = destination.searchParams.get('book') || destination.searchParams.get('collection');
   requestedLanguage = destination.searchParams.get('lang');
   history.replaceState(null, '', destination);
   startRequestedExperience();
@@ -673,15 +761,14 @@ async function useSelectedCollections(fileList) {
   section.setAttribute('aria-busy', 'true');
   try {
     await collectionSource.selectMediaFiles(fileList);
+    mediaProjection = null;
     if (request !== mediaSelectionRequest) return false;
     state.journeyDataset = null;
-    await collectionSource.loadExperience(distribution().journeyExperience);
+    if (!state.pendingLocalDestination) await collectionSource.loadExperience(distribution().journeyExperience);
     if (request !== mediaSelectionRequest) return false;
     syncHomeCollectionSource();
     if (state.pendingLocalDestination) {
-      ({ play, requestedSid, requestedLanguage } = state.pendingLocalDestination);
-      state.pendingLocalDestination = null;
-      await startRequestedExperience();
+      await resumePendingLocalDestination();
       return true;
     }
     await startRequestedExperience();
@@ -704,15 +791,14 @@ async function useSelectedCollectionsDirectory(handle, { remember = true } = {})
   section.setAttribute('aria-busy', 'true');
   try {
     await collectionSource.selectMediaDirectory(handle);
+    mediaProjection = null;
     if (request !== mediaSelectionRequest) return false;
     state.journeyDataset = null;
-    await collectionSource.loadExperience(distribution().journeyExperience);
+    if (!state.pendingLocalDestination) await collectionSource.loadExperience(distribution().journeyExperience);
     if (request !== mediaSelectionRequest) return false;
     syncHomeCollectionSource();
     if (state.pendingLocalDestination) {
-      ({ play, requestedSid, requestedLanguage } = state.pendingLocalDestination);
-      state.pendingLocalDestination = null;
-      await startRequestedExperience();
+      await resumePendingLocalDestination();
       if (remember) {
         try { rememberedMediaFolder = await mediaFolderStore.remember(handle); } catch (_) { rememberedMediaFolder = null; }
       }
@@ -805,6 +891,7 @@ function updateProfileUrl() {
 }
 
 async function activateProfile(profile) {
+  invalidateSavedOpen();
   if (state.activeProfile?.pid !== profile.pid) state.experienceResumes.clear();
   state.activeProfile = profile;
   syncAnalyticsIdentity(profile);
@@ -823,7 +910,7 @@ async function createProfile(profile, { attached = false } = {}) {
   await activateProfile(profile);
   if (attached) await profileStore.setDefaultPid(profile.pid);
   emitEvent('profile_created', { details: { source: attached ? 'gitajyoti_attachment' : 'local' } });
-  if (location.protocol === 'file:' && explicitLocationRequested && play) return startRequestedExperience();
+  if (explicitLocationRequested && play) { state.locationSource = 'deep_link'; return startRequestedExperience(); }
   goToExperienceSelection(profile, { source: 'profile_created' });
 }
 
@@ -856,6 +943,7 @@ async function handleProfileChange(profile, options = {}) {
 }
 
 function goToExperienceSelection(profile = state.activeProfile, { source = 'home', track = true } = {}) {
+  invalidateSavedOpen();
   play = null;
   requestedSid = null;
   requestedLanguage = profile?.contentLanguage || 'en';
@@ -877,19 +965,159 @@ function goToExperienceSelection(profile = state.activeProfile, { source = 'home
   startRequestedExperience();
 }
 
+function chooseSavedBook(books) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement('dialog'); dialog.className = 'status-card'; dialog.setAttribute('aria-label', i18n.t('diksoochi.chooseBook'));
+    const title = document.createElement('h2'); title.textContent = i18n.t('diksoochi.chooseBook'); dialog.append(title);
+    const finish = (book) => { dialog.close(); dialog.remove(); resolve(book); };
+    for (const book of books) { const button = document.createElement('button'); button.type = 'button'; button.className = 'retry-button'; button.dataset.bookId = book; button.textContent = products.flatMap((product) => product.books || []).find((entry) => entry.id === book)?.name || book.replaceAll('-', ' '); button.addEventListener('click', () => finish(book)); dialog.append(button); }
+    const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'retry-button'; cancel.textContent = i18n.t('common.cancel'); cancel.addEventListener('click', () => finish(null)); dialog.append(cancel);
+    dialog.addEventListener('cancel', (event) => { event.preventDefault(); finish(null); }); document.body.append(dialog); dialog.showModal();
+  });
+}
+
+function isolatedDestinationSource(product, book) {
+  const collectionRoot = product.collectionRoot || 'data/collections';
+  const dataRoot = collectionRoot.replace(/\/collections$/, '');
+  const productPrefix = product.path ? `products/${product.path}/` : '';
+  const productTextReader = async (url) => {
+    const key = String(url).replace(/^\.\//, '');
+    const marker = key.indexOf('/data/experiences/');
+    const relative = marker >= 0 ? key.slice(marker + 1) : (productPrefix && key.startsWith(productPrefix) ? key.slice(productPrefix.length) : key);
+    const bundled = globalThis.__MYGITA_PRODUCT_TEXT__?.[product.id];
+    if (bundled && Object.hasOwn(bundled, relative)) return bundled[relative];
+    if (location.protocol === 'file:') return collectionSource.productText(relative);
+    const resolved = relative.startsWith('data/') ? `${dataRoot}/${relative.slice(5)}` : key;
+    const response = await fetch(new URL(resolved, document.baseURI));
+    if (!response.ok) throw new Error(`Could not load ${relative} (HTTP ${response.status}).`);
+    return response.text();
+  };
+  const staged = new CollectionSource({ protocol: location.protocol, version: appVersion, bookForExperience: () => book, productTextReader,
+    productMediaResolver: (value) => new URL(productPrefix + String(value).replace(/^\.\//, ''), document.baseURI).href });
+  staged.mediaSource = collectionSource.mediaSource;
+  return staged;
+}
+
+async function resumePendingLocalDestination() {
+  const pending = state.pendingLocalDestination;
+  if (!pending) return false;
+  state.pendingLocalDestination = null;
+  if (pending.savedPosition) return openSavedPosition(pending.savedPosition);
+  if (pending.product && pending.product !== state.activeProductId) activateProduct(pending.product, { updateUrl: false });
+  ({ play, requestedSid, requestedLanguage, requestedCollection } = pending);
+  await startRequestedExperience(); return true;
+}
+
+async function openSavedPosition(position, { askBook = true, startup = false, busyTarget = null } = {}) {
+  const request = ++savedOpenRequest;
+  const profileId = state.activeProfile?.pid;
+  const profileCreatedAt = state.activeProfile?.createdAt;
+  const current = () => request === savedOpenRequest && state.activeProfile?.pid === profileId
+    && state.activeProfile?.createdAt === profileCreatedAt;
+  const busy = busyTarget ? [...document.querySelectorAll('[data-journey-open]')].filter((node) => node.dataset.journeyOpen === busyTarget.dataset?.journeyOpen) : [];
+  if (busyTarget && !busy.length) busy.push(busyTarget);
+  busy.forEach((node) => { node.setAttribute('aria-busy', 'true'); node.classList.add('saved-open-busy'); });
+  const finish = () => { if (request === savedOpenRequest) busy.forEach((node) => { node.removeAttribute('aria-busy'); node.classList.remove('saved-open-busy'); }); };
+  const origin = visibleView();
+  if (origin === 'app' && (position.experience !== play || (position.book && position.book !== state.collectionId) || (position.product && position.product !== state.activeProductId))) await applyPendingMediaProjection();
+  let committed = false; let committedRequest = null; let coreDataset = null; let committedProductId = null;
+  const hydrationCurrent = () => committed && experienceLoadRequest === committedRequest
+    && state.activeProfile?.pid === profileId && state.activeProfile?.createdAt === profileCreatedAt
+    && state.activeProductId === committedProductId && state.dataset === coreDataset;
+  try {
+    const source = collectionSource.mediaSource;
+    if (source && !stageAInspections.has(source)) scheduleStageAInspection();
+    if (source && stageAInspections.has(source)) {
+      const result = await stageAInspections.get(source).promise;
+      if (!current() || source !== collectionSource.mediaSource) return false;
+      if (!result?.snapshot && result?.status !== 'legacy') { play = null; showOnly('diksoochi'); showMediaConnectionPrompt(source); return false; }
+    }
+    if (!current() || (source && source !== collectionSource.mediaSource)) return false;
+    const availableProducts = mediaProjection?.products || products;
+    const product = position.product ? availableProducts.find((item) => item.id === position.product && item.config) : availableProducts.find((item) => item.config?.experiences?.some((entry) => entry.id === position.experience && (entry.bookId === position.book || entry.bookIds?.includes(position.book))));
+    const experience = product?.config?.experiences?.find((item) => item.id === position.experience && item.available !== false);
+    if (!experience) { if (current()) pwa.showStatus(i18n.t('diksoochi.experienceUnavailable')); return false; }
+    const books = experience.bookIds?.length ? experience.bookIds : [experience.bookId].filter(Boolean);
+    let book = position.book;
+    if (!book) {
+      if (!askBook) return false;
+      book = await chooseSavedBook(books);
+      if (!current() || !book) return false;
+    }
+    if (!books.includes(book) || (product.books && !product.books.find((entry) => entry.id === book)?.experiences.some((entry) => entry.id === position.experience && entry.supported))) { if (current()) pwa.showStatus(i18n.t('diksoochi.bookUnavailable')); return false; }
+    if (collectionSource.requiresSelection) {
+      state.pendingLocalDestination = { savedPosition: { ...position, product: product.id, book } };
+      if (!startup) requestLocalCollections();
+      return false;
+    }
+    if (startup) showOnly('loading');
+    const staged = isolatedDestinationSource(product, book);
+    const commitCore = async (dataset) => {
+      if (!current()) { dataset.release?.(); return; }
+      if (!dataset.rows.some((row) => row.sid === position.sid)) { dataset.release?.(); throw new Error('SAVED_VERSE_UNAVAILABLE'); }
+      if (mediaProjection?.products) products = mediaProjection.products;
+      if (product.id !== state.activeProductId) activateProduct(product.id, { updateUrl: false, preserveSavedOpen: true });
+      else if (product.config !== distribution()) activateDistribution(product.config);
+      if (!current()) { dataset.release?.(); return; }
+      play = position.experience; requestedSid = position.sid; requestedCollection = book;
+      requestedLanguage = position.language || state.activeProfile.contentLanguage; state.locationSource = 'resume';
+      committedRequest = ++experienceLoadRequest;
+      committedProductId = product.id;
+      coreDataset = dataset;
+      const started = await startPlayer(dataset, experienceForBook(play, book), { sid: position.sid, isCurrent: current });
+      if (!started || !current()) return;
+      committed = true;
+    };
+    const dataset = await staged.loadExperience(position.experience, { collectionId: book, onCoreReady: commitCore });
+    if (!committed) {
+      if (!current()) { dataset.release?.(); return false; }
+      await commitCore(dataset);
+    }
+    if (!hydrationCurrent()) { dataset.release?.(); return false; }
+    collectionSource.cache.set(`${position.experience}:${book}`, dataset);
+    if (coreDataset !== dataset) await hydratePlayer(dataset, committedRequest, { isCurrent: hydrationCurrent });
+    return true;
+  } catch (error) {
+    if (committed) {
+      if (!hydrationCurrent()) return false;
+      coreDataset.hydrating = false; document.documentElement.dataset.contentHydrating = 'false';
+      return true;
+    }
+    if (!current()) return false;
+    if (error?.code === 'KIT_UPDATE_REQUIRED') { pwa.requireUpdate(error.minimumKitVersion); showOnly('required-update'); return false; }
+    if (startup) showOnly(origin === 'loading' ? 'diksoochi' : origin);
+    pwa.showStatus(i18n.t(error?.message === 'SAVED_VERSE_UNAVAILABLE' ? 'diksoochi.verseUnavailable' : (navigator.onLine ? 'diksoochi.contentUnavailable' : 'diksoochi.offlineUnavailable')));
+    return false;
+  } finally { finish(); }
+}
+
+async function openJourneyRow(key, busyTarget = null) {
+  const row = state.journeyRows?.get(key); if (!row) return;
+  const experience = row.experienceId || row.experience;
+  const location = row.legacy ? legacyExperienceLocation(experience) : { product: row.productId, book: row.bookId };
+  if (!location) { pwa.showStatus(i18n.t('diksoochi.experienceUnavailable')); return; }
+  await openSavedPosition({ ...location, experience, sid: row.sid }, { busyTarget });
+}
+
 async function openProfileLocation(profile, { honorExplicit = false } = {}) {
   if (honorExplicit && explicitLocationRequested) {
     state.locationSource = 'deep_link';
     return startRequestedExperience();
   }
+  showOnly('loading');
+  const intent = savedOpenRequest;
   const resume = await profileStore.getResume(profile.pid);
-  requestedLanguage = resume?.language || profile.contentLanguage;
-  if (resume?.view === 'experience') {
-    if (resume.product && resume.product !== state.activeProductId) activateProduct(resume.product, { updateUrl: false });
-    play = resume.experience;
-    requestedSid = resume.sid;
-    state.locationSource = 'resume';
-    return startRequestedExperience();
+  mediaResumeRecord = resume;
+  mediaSavedSelections = resume?.s25b?.selected || {};
+  if (intent !== savedOpenRequest || state.activeProfile?.pid !== profile.pid) return;
+  const position = chooseContinue(resume);
+  requestedLanguage = position?.language || profile.contentLanguage;
+  if (chooseLastView(resume) === 'experience' && position?.book) {
+    const pendingOpen = openSavedPosition(position, { askBook: false, startup: true });
+    const openIntent = savedOpenRequest;
+    const opened = await pendingOpen;
+    if (opened || openIntent !== savedOpenRequest || state.activeProfile?.pid !== profile.pid) return;
+    if (state.pendingLocalDestination) { play = null; await startRequestedExperience(); requestLocalCollections(); return; }
   }
   const selectedProduct = await profileStore.getSelectedProduct(profile.pid);
   if (selectedProduct && selectedProduct !== state.activeProductId && products.some((product) => product.id === selectedProduct)) {
@@ -899,7 +1127,9 @@ async function openProfileLocation(profile, { honorExplicit = false } = {}) {
 }
 
 async function openProfileForm(profile = null, { focusPreferences = false } = {}) {
+  invalidateSavedOpen();
   state.profileReturnView = visibleView();
+  if (state.profileReturnView === 'app') await applyPendingMediaProjection();
   closeOverlays({ restoreFocus: false });
   await profileUI.showForm(profile, { focusPreferences });
   document.getElementById('profile-dob').max = new Date().toISOString().slice(0, 10);
@@ -907,8 +1137,10 @@ async function openProfileForm(profile = null, { focusPreferences = false } = {}
 }
 
 async function openProfileSelection({ switching = true } = {}) {
+  invalidateSavedOpen();
   state.profileReturnView = visibleView();
   state.profileSelectionMode = switching ? 'switch' : 'initial';
+  if (state.profileReturnView === 'app') await applyPendingMediaProjection();
   closeOverlays({ restoreFocus: false });
   await profileUI.showSelection({ switching });
   showOnly('profile-selection');
@@ -990,20 +1222,26 @@ function closeHomeExperienceDetail({ focus = false } = {}) {
 }
 
 function showHomeExperienceDetail(link) {
+  invalidateSavedOpen();
   const experienceId = link.dataset.experienceCard;
-  const detail = getExperience(experienceId);
+  const definition = getExperience(experienceId);
+  const item = selectedMediaBook()?.experiences.find((entry) => entry.id === experienceId);
+  const detail = item ? { ...definition, ...item, kickerKey: '', noteKey: '', descriptionKey: '', featuresKey: '' } : definition;
   const panel = document.getElementById('experience-detail');
   document.querySelectorAll('[data-experience-card]').forEach((card) => card.classList.toggle('active', card === link));
   panel.dataset.experience = experienceId;
   document.getElementById('experience-detail-kicker').textContent = experienceText(detail, 'kicker');
-  document.getElementById('experience-detail-title').textContent = getExperience(experienceId).label;
+  document.getElementById('experience-detail-title').textContent = detail.label;
   document.getElementById('experience-detail-description').textContent = experienceText(detail, 'description');
   document.getElementById('experience-detail-features').replaceChildren(...experienceText(detail, 'features').split('|').filter(Boolean).map((text) => {
     const item = document.createElement('li');
     item.textContent = text;
     return item;
   }));
-  document.getElementById('experience-detail-action').href = link.href;
+  const action = document.getElementById('experience-detail-action');
+  action.href = link.href;
+  action.dataset.unsupported = String(detail.supported === false);
+  action.querySelector('span').textContent = detail.supported === false ? i18n.t('navigation.updateRequired') : i18n.t('diksoochi.continue');
   document.querySelector('#experience-detail .experience-detail-art').style.backgroundImage = cssUrl(detail.cardImage);
   panel.hidden = false;
   // The detail is below the experience cards. Move it into view immediately so
@@ -1012,17 +1250,50 @@ function showHomeExperienceDetail(link) {
 }
 
 async function startRequestedExperience() {
+  if (collectionSource.hasPendingMediaUpdate && state.dataset && play && play !== state.dataset.experience?.id) await applyPendingMediaProjection();
+  const source = collectionSource.mediaSource;
+  if (source && !stageAInspections.has(source)) scheduleStageAInspection();
+  const inspection = source && stageAInspections.get(source);
+  if (!play && inspection?.complete && !inspection.result?.snapshot && inspection.result?.status !== 'legacy') { showOnly('diksoochi'); showMediaConnectionPrompt(source); return; }
+  if (!play && inspection && !inspection.complete) {
+    document.getElementById('product-list').replaceChildren(); document.getElementById('book-list').replaceChildren(); document.getElementById('experience-list').replaceChildren();
+    document.getElementById('continue-journey-link').hidden = true; return showOnly('diksoochi');
+  }
+  if (play && inspection) {
+    const result = await inspection.promise;
+    if (source !== collectionSource.mediaSource) return;
+    if (!result?.snapshot && result?.status !== 'legacy') { play = null; requestedSid = null; showOnly('diksoochi'); showMediaConnectionPrompt(source); return; }
+  }
+  if (source && source !== collectionSource.mediaSource) return;
+  if (mediaProjection && !mediaProjection.products.length) {
+    if (play) return showError(i18n.t('diksoochi.experienceUnavailable'));
+    document.getElementById('product-list').replaceChildren(); document.getElementById('book-list').replaceChildren(); document.getElementById('experience-list').replaceChildren();
+    document.getElementById('continue-journey-link').hidden = true; return showOnly('diksoochi');
+  }
+  if (play && mediaProjection?.products) {
+    const requested = params.has('product') ? requestedProduct : null;
+    const eligible = products.filter((product) => product.books?.some((book) => (!requestedCollection || book.id === requestedCollection) && book.experiences.some((entry) => entry.id === play)));
+    const target = requested ? products.find((product) => product.id === requested) : (eligible.find((product) => product.id === state.activeProductId) || eligible[0]);
+    if (!target || !eligible.some((product) => product.id === target.id)) return showError(i18n.t('diksoochi.experienceUnavailable'));
+    if (target.id !== state.activeProductId) {
+      const saved = { play, requestedSid, requestedCollection, requestedLanguage, requestedProduct };
+      activateProduct(target.id, { updateUrl: false });
+      ({ play, requestedSid, requestedCollection, requestedLanguage, requestedProduct } = saved);
+    }
+  }
   renderProductPills();
-  const experienceIds = availableExperiences().map(([id]) => id);
+  const selected = selectedMediaBook();
+  const visibleIds = selected ? new Set(selected.experiences.map((item) => item.id)) : null;
+  const experienceIds = availableExperiences().map(([id]) => id).filter((id) => !visibleIds || visibleIds.has(id));
   if (!experienceIds.length && collectionSource.requiresSelection) {
-    state.pendingLocalDestination = { play, requestedSid, requestedLanguage };
+    state.pendingLocalDestination = { play, requestedSid, requestedLanguage, requestedCollection, product: state.activeProductId };
     play = null;
     requestedSid = null;
     return requestLocalCollections();
   }
   const resumes = new Map(await Promise.all(experienceIds.map(async (experienceId) => [
     experienceId,
-    state.experienceResumes.get(`${state.activeProductId}:${experienceId}`) || await profileStore.getExperienceResume(state.activeProfile.pid, experienceId, state.activeProductId)
+    await profileStore.getExperienceResume(state.activeProfile.pid, experienceId, state.activeProductId, getExperience(experienceId)?.bookId || '')
   ])));
   const chooserUrls = new Map(experienceIds.map((experienceId) => {
     const resume = resumes.get(experienceId);
@@ -1032,34 +1303,45 @@ async function startRequestedExperience() {
     chooserUrl.searchParams.delete('view');
     if (resume?.sid) chooserUrl.searchParams.set('sid', resume.sid);
     else chooserUrl.searchParams.delete('sid');
+    if (selected?.id || resume?.book) { chooserUrl.searchParams.set('book', selected?.id || resume.book); chooserUrl.searchParams.set('collection', selected?.id || resume.book); }
+    else { chooserUrl.searchParams.delete('book'); chooserUrl.searchParams.delete('collection'); }
     chooserUrl.searchParams.delete('pid');
     const language = resume?.language || (distribution().languages.content.includes(requestedLanguage) ? requestedLanguage : state.activeProfile.contentLanguage);
     if (language && language !== distribution().languages.defaultContent) chooserUrl.searchParams.set('lang', language);
     else chooserUrl.searchParams.delete('lang');
-    document.getElementById(experienceId + '-link').href = chooserUrl.href;
+    const card = document.getElementById(experienceId + '-link');
+    if (card) card.href = chooserUrl.href;
     return [experienceId, chooserUrl];
   }));
   const latest = await profileStore.getResume(state.activeProfile.pid);
-  const latestPoint = latest?.lastExperience || (latest?.view === 'experience' ? latest : null);
+  mediaResumeRecord = latest;
+  mediaSavedSelections = latest?.s25b?.selected || {};
+  const rememberedBook = latest?.s25b?.selected?.[state.activeProductId]?.book;
+  if (rememberedBook && !mediaBookSelection.has(mediaBookSelectionKey(state.activeProductId)) && activeProduct()?.books?.some((book) => book.id === rememberedBook)) {
+    mediaBookSelection.set(mediaBookSelectionKey(state.activeProductId), rememberedBook); renderBookPills(); renderExperienceCards();
+    return startRequestedExperience();
+  }
+  const latestPoint = chooseContinue(latest);
   const continueProductId = latestPoint?.product && products.some((product) => product.id === latestPoint.product)
     ? latestPoint.product : state.activeProductId;
   const continueProduct = products.find((product) => product.id === continueProductId) || activeProduct();
   const continueExperience = (continueProduct.config.experiences || []).some((experience) => experience.id === latestPoint?.experience && experience.available !== false)
     ? latestPoint.experience : continueProduct.config.defaultExperience;
   const continueDefinition = (continueProduct.config.experiences || []).find((experience) => experience.id === continueExperience) || { label: continueExperience };
-  const continueResume = continueProductId === state.activeProductId
-    ? resumes.get(continueExperience)
-    : await profileStore.getExperienceResume(state.activeProfile.pid, continueExperience, continueProductId);
+  const continueResume = latestPoint?.experience === continueExperience ? latestPoint : null;
   const chooserUrl = new URL(location.href);
   chooserUrl.searchParams.set('product', continueProductId);
   chooserUrl.searchParams.set('play', continueExperience);
   chooserUrl.searchParams.delete('view');
   if (continueResume?.sid) chooserUrl.searchParams.set('sid', continueResume.sid);
   else chooserUrl.searchParams.delete('sid');
+  if (continueResume?.book) { chooserUrl.searchParams.set('book', continueResume.book); chooserUrl.searchParams.set('collection', continueResume.book); }
+  else { chooserUrl.searchParams.delete('book'); chooserUrl.searchParams.delete('collection'); }
   chooserUrl.searchParams.delete('pid');
   const continueLink = document.getElementById('continue-journey-link');
   continueLink.href = chooserUrl.href;
   continueLink.dataset.experience = continueExperience;
+  continueLink.dataset.savedPosition = continueResume ? 'true' : 'false';
   continueLink.style.setProperty('--experience-card-image', cssUrl(continueDefinition.cardImage));
   continueLink.setAttribute('aria-label', continueResume?.sid
     ? i18n.t('diksoochi.resumeExperience', { experience: continueDefinition.label, sid: continueResume.sid })
@@ -1071,14 +1353,14 @@ async function startRequestedExperience() {
     ? i18n.t('diksoochi.shlokaLabel', { sid: continueResume.sid })
     : continueDefinition.label;
   if (!play) {
-    const summary = await profileStore.getDiksoochiSummary(state.activeProfile.pid);
+    const summary = await profileStore.getStageBSummary(state.activeProfile.pid, state.activeProductId);
     document.getElementById('diksoochi-greeting').textContent = i18n.t('diksoochi.greeting', { name: state.activeProfile.name });
     const knowSummary = document.getElementById('diksoochi-know-summary');
     const knowSummaryText = document.getElementById('diksoochi-know-summary-text');
     const journeyStatements = document.getElementById('diksoochi-journey-statements');
     const journeyEmpty = document.getElementById('diksoochi-journey-empty');
-    const hasJourneyDetails = summary.shlokas > 0;
-    knowSummaryText.textContent = hasJourneyDetails
+    const hasJourneyDetails = summary.hasRows;
+    knowSummaryText.textContent = summary.shlokas > 0
       ? i18n.t('diksoochi.knowSummary', {
           chapterText: i18n.t(summary.chapters === 1 ? 'diksoochi.chapterOne' : 'diksoochi.chapterMany', { count: summary.chapters }),
           shlokaText: i18n.t(summary.shlokas === 1 ? 'diksoochi.shlokaOne' : 'diksoochi.shlokaMany', { count: summary.shlokas })
@@ -1087,20 +1369,30 @@ async function startRequestedExperience() {
     knowSummary.hidden = !hasJourneyDetails;
     journeyStatements.hidden = !hasJourneyDetails;
     journeyEmpty.hidden = hasJourneyDetails;
-    closeHomeExperienceDetail();
+    const detail = document.getElementById('experience-detail');
+    if (!detail.hidden && !document.querySelector(`[data-experience-card="${CSS.escape(detail.dataset.experience || '')}"]`)) closeHomeExperienceDetail();
     syncHomeCollectionSource();
     return showOnly('diksoochi');
   }
 
   if (collectionSource.requiresSelection) {
-    state.pendingLocalDestination = { play, requestedSid, requestedLanguage };
+    state.pendingLocalDestination = { play, requestedSid, requestedLanguage, requestedCollection, product: state.activeProductId };
     play = null;
     requestedSid = null;
     return requestLocalCollections();
   }
 
-  const experience = getExperience(play);
-  if (!experience || !experience.available) {
+  let experience = experienceForBook(play, requestedCollection || selectedMediaBook()?.id);
+  if (experience && activeProduct()?.books?.length) {
+    const matchingBooks = activeProduct().books.filter((book) => book.experiences.some((item) => item.id === play && item.supported));
+    if (!requestedCollection && state.locationSource === 'deep_link' && (matchingBooks.length > 1 || legacyExperienceLocation(play)?.book === null)) {
+      requestedCollection = await chooseSavedBook(matchingBooks.map((book) => book.id));
+      if (!requestedCollection) return goToExperienceSelection(state.activeProfile, { source: 'cancelled_link', track: false });
+    }
+    if (requestedCollection && !matchingBooks.some((book) => book.id === requestedCollection)) return showError(i18n.t('diksoochi.experienceUnavailable'));
+    experience = experienceForBook(play, requestedCollection || matchingBooks[0]?.id);
+  }
+  if (!experience || !experience.available || !experience.supported) {
     if (state.locationSource === 'resume') {
       state.locationSource = null;
       return goToExperienceSelection(state.activeProfile, { source: 'invalid_resume' });
@@ -1108,7 +1400,6 @@ async function startRequestedExperience() {
     return showError(`The requested experience is not available in ${distribution().name}.`);
   }
 
-  if (collectionSource.applyPendingMediaUpdate()) state.dataset = null;
   showOnly('loading');
   const request = ++experienceLoadRequest;
   let coreStarted = false;
@@ -1135,11 +1426,11 @@ async function startRequestedExperience() {
   }
 }
 
-async function hydratePlayer(dataset, request) {
-  const preferred = dataset.navigation?.model
+async function hydratePlayer(dataset, request, { isCurrent = () => true } = {}) {
+  const preferred = dataset.navigation?.model && play
     ? await profileStore.getNavigationView(state.activeProfile.pid, state.activeProductId, dataset.contentSource?.bookId || dataset.collectionId || '', play).catch(() => null)
     : null;
-  if (request !== experienceLoadRequest) return;
+  if (request !== experienceLoadRequest || !isCurrent()) return;
   const sid = currentRow()?.sid;
   state.dataset = dataset;
   state.collectionId = dataset.collectionId || null;
@@ -1155,26 +1446,52 @@ async function hydratePlayer(dataset, request) {
     if (selection) state.navigationViewId = selection.viewId;
     else { state.navigationModel = null; state.navigationViewId = null; console.warn('No enabled navigation view contains the displayed verse; using chapter order.'); }
   } else if (dataset.navigation?.error) console.warn('Navigation views unavailable; using chapter order:', dataset.navigation.error);
-  buildChapterList();
-  buildCollectionList();
-  render({ trackLocation: false, trackEngagement: false });
+  if (play) {
+    buildChapterList();
+    buildCollectionList();
+    render({ trackLocation: false, trackEngagement: false });
+  }
 }
 
 function recordMediaCheck() {
   try { localStorage.setItem(MEDIA_CHECK_KEY, String(Date.now())); } catch (_) {}
 }
 
+async function applyPendingMediaProjection() {
+  const source = collectionSource.mediaSource;
+  if (!source || !collectionSource.applyPendingMediaUpdate()) return false;
+  stageAInspections.delete(source);
+  if (source.productConfiguration) {
+    await applyMediaProjection(source.productConfiguration, { force: true });
+    const result = { status: 'fresh', readerAuthority: 'app', snapshot: source.productConfiguration };
+    stageAInspections.set(source, { books: new Set(), complete: true, result, promise: Promise.resolve(result) });
+  } else { mediaProjection = null; scheduleStageAInspection(); }
+  return true;
+}
+
 async function checkForMediaUpdates({ force = false } = {}) {
-  if (!navigator.onLine || collectionSource.usesLocalFiles || !state.dataset?.contentSource?.bookId) return;
-  let checkedAt = 0; try { checkedAt = Number(localStorage.getItem(MEDIA_CHECK_KEY) || 0); } catch (_) {}
-  if (!force && checkedAt && Date.now() - checkedAt < MEDIA_CHECK_INTERVAL_MS) return;
+  if (!navigator.onLine || collectionSource.usesLocalFiles || !collectionSource.mediaSource) return;
   if (mediaCheckPromise) return mediaCheckPromise;
-  mediaCheckPromise = collectionSource.checkForMediaUpdates([state.dataset.contentSource.bookId])
-    .then(() => recordMediaCheck()).catch((error) => { if (error?.code === 'KIT_UPDATE_REQUIRED') { pwa.requireUpdate(error.minimumKitVersion); showOnly('required-update'); } }).finally(() => { mediaCheckPromise = null; });
+  const source = collectionSource.mediaSource;
+  const book = state.dataset?.contentSource?.bookId;
+  mediaCheckPromise = collectionSource.checkForMediaUpdates(book ? [book] : [])
+    .then(async (result) => {
+      recordMediaCheck();
+      if (result?.changed && source === collectionSource.mediaSource) {
+        const snapshot = source.pendingUpdate?.productConfiguration;
+        if (snapshot) {
+          try { localStorage.setItem(`${platformId}-stage-a-config:${source.label}`, JSON.stringify({ catalog: snapshot.catalog, files: [...snapshot.files] })); } catch (_) {}
+        }
+        if (!play) await applyPendingMediaProjection();
+      }
+    }).catch((error) => { if (error?.code === 'KIT_UPDATE_REQUIRED') { pwa.requireUpdate(error.minimumKitVersion); showOnly('required-update'); } else console.warn('Media refresh failed:', error); }).finally(() => { mediaCheckPromise = null; });
   return mediaCheckPromise;
 }
 
-async function startPlayer(dataset, experience, { sid = requestedSid } = {}) {
+async function startPlayer(dataset, experience, { sid = requestedSid, isCurrent = () => true } = {}) {
+  if (!isCurrent()) return false;
+  const presentation = dataset.experience?.presentation || {};
+  experience = { ...experience, ...presentation, panels: presentation.panels ? normalizePanels(presentation.panels) : experience.panels };
   if (state.renderer) state.renderer.destroy();
   state.dataset = dataset;
   document.documentElement.dataset.contentHydrating = String(Boolean(dataset.hydrating));
@@ -1187,7 +1504,9 @@ async function startPlayer(dataset, experience, { sid = requestedSid } = {}) {
   recordMediaCheck();
   const model = distribution().languages;
   state.language = model.content.includes(requestedLanguage) ? requestedLanguage : (model.content.includes(state.activeProfile.contentLanguage) ? state.activeProfile.contentLanguage : model.defaultContent);
-  state.panelLanguageOverrides = await profileStore.getPanelLanguages(state.activeProfile.pid, state.activeProductId, play).catch(() => ({}));
+  const panelLanguageOverrides = await profileStore.getPanelLanguages(state.activeProfile.pid, state.activeProductId, play).catch(() => ({}));
+  if (!isCurrent()) return false;
+  state.panelLanguageOverrides = panelLanguageOverrides;
   state.panelLanguages = resolvePanelLanguages({ panels: experience.panels, languageModel: model, preferred: state.language, overrides: state.panelLanguageOverrides, availableLanguages: Object.keys(dataset.rows?.[0]?.languages || {}).concat(model.source) });
   const requestedIndex = sid ? findSid(sid) : -1;
   if (state.locationSource === 'resume' && sid && requestedIndex < 0) {
@@ -1196,15 +1515,18 @@ async function startPlayer(dataset, experience, { sid = requestedSid } = {}) {
   }
   if (state.navigationModel) {
     const preferred = await profileStore.getNavigationView(state.activeProfile.pid, state.activeProductId, dataset.contentSource?.bookId || state.collectionId || '', play).catch(() => null);
+    if (!isCurrent()) return false;
     const selection = selectNavigationState(state.navigationModel, { viewId: preferred, sid: sid || '', mode: sid ? 'link' : 'switch' });
     if (!selection) return showError('The requested verse is not available in any navigation view.');
     state.navigationViewId = selection.viewId;
     sid = selection.sid;
   } else if (dataset.navigation?.error) console.warn('Navigation views unavailable; using chapter order:', dataset.navigation.error);
-  const gitaSaraView = play === 'gita-sara'
+  const gitaSaraView = experience.renderer === 'player-3'
     ? (await profileStore.getGitaSaraView(state.activeProfile.pid).catch(() => null)) || 'two_panel'
     : null;
-  state.renderer = await experience.load({
+  if (!isCurrent()) return false;
+  const renderer = await experience.load({
+    experience,
     translate,
     gitaSaraView,
     onGitaSaraViewChange: (view) => profileStore.setGitaSaraView(state.activeProfile.pid, view)
@@ -1214,6 +1536,8 @@ async function startPlayer(dataset, experience, { sid = requestedSid } = {}) {
         details: { view }
       }))
   });
+  if (!isCurrent()) { renderer?.destroy?.(); return false; }
+  state.renderer = renderer;
   state.renderer.mount(document.getElementById('renderer-root'));
   syncQuestionsMenu();
 
@@ -1227,6 +1551,7 @@ async function startPlayer(dataset, experience, { sid = requestedSid } = {}) {
   buildCollectionList();
   showOnly('app');
   render({ source: state.locationSource || (sid ? 'deep_link' : 'experience_selection') });
+  return true;
 }
 
 function showDataChooser(message) {
@@ -1374,8 +1699,8 @@ function updateUrl() {
   next.searchParams.set('product', state.activeProductId);
   next.searchParams.set('play', play);
   next.searchParams.set('sid', currentRow().sid);
-  if (state.collectionId) next.searchParams.set('collection', state.collectionId);
-  else next.searchParams.delete('collection');
+  if (state.collectionId) { next.searchParams.set('book', state.collectionId); next.searchParams.set('collection', state.collectionId); }
+  else { next.searchParams.delete('book'); next.searchParams.delete('collection'); }
   if (state.language !== distribution().languages.defaultContent) next.searchParams.set('lang', state.language);
   else next.searchParams.delete('lang');
   history.replaceState(null, '', next);
@@ -1386,12 +1711,6 @@ function navigate(offset, source = offset > 0 ? 'next' : 'previous') {
   if (state.navigationModel && !nextSid) return;
   const next = state.navigationModel ? findSid(nextSid) : state.index + offset;
   if (next < 0 || next >= state.dataset.rows.length) return;
-  if (collectionSource.hasPendingMediaUpdate) {
-    requestedSid = state.dataset.rows[next].sid;
-    state.locationSource = source;
-    startRequestedExperience();
-    return;
-  }
   state.index = next;
   render({ source });
   if (matchMedia('(max-width: 760px)').matches) window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1441,6 +1760,7 @@ function setLanguage(language) {
 }
 
 function openOverlay(id) {
+  invalidateSavedOpen();
   state.overlayOpener = document.getElementById('top-menu').contains(document.activeElement)
     ? document.getElementById('menu-button')
     : document.activeElement;
@@ -1453,6 +1773,7 @@ function openOverlay(id) {
   } else if (id === 'collections-overlay') {
     requestAnimationFrame(() => (document.querySelector('.collection-button.active') || document.querySelector('.collection-button'))?.focus());
   } else if (id === 'chapters-overlay') {
+    pendingContents = null; renderContentsSelectors();
     requestAnimationFrame(() => {
       const current = document.querySelector('.chapter-button.active');
       const grouped = !document.getElementById('navigation-groups').hidden;
@@ -1507,13 +1828,6 @@ function moveMenuFocus(offset) {
 
 function selectChapterButton(button) {
   if (!button) return;
-  if (collectionSource.hasPendingMediaUpdate) {
-    requestedSid = state.dataset.rows[Number(button.dataset.index)]?.sid;
-    state.locationSource = 'chapter';
-    closeOverlays({ restoreFocus: false });
-    startRequestedExperience();
-    return;
-  }
   state.index = Number(button.dataset.index);
   closeOverlays({ restoreFocus: false });
   render({ source: 'chapter' });
@@ -1539,8 +1853,14 @@ function chooseLanguage(language) {
   setLanguage(language);
 }
 
-function goHome() {
+async function goHome() {
   setMenuOpen(false);
+  await applyPendingMediaProjection();
+  if (mediaProjection?.products) {
+    products = mediaProjection.products;
+    if (!products.some((item) => item.id === state.activeProductId)) state.activeProductId = products[0]?.id;
+    if (activeProduct()?.config) activateDistribution(activeProduct().config);
+  }
   goToExperienceSelection();
 }
 
@@ -1551,13 +1871,6 @@ function goToSid(sid) {
     const selection = selectNavigationState(state.navigationModel, { viewId: state.navigationViewId, sid: state.dataset.rows[found].sid, mode: 'link' });
     if (!selection) return false;
     if (selection.viewId !== state.navigationViewId) setNavigationView(selection.viewId, selection.sid);
-  }
-  if (collectionSource.hasPendingMediaUpdate) {
-    requestedSid = state.dataset.rows[found].sid;
-    state.locationSource = 'goto';
-    closeOverlays({ restoreFocus: false });
-    startRequestedExperience();
-    return true;
   }
   state.index = found;
   closeOverlays({ restoreFocus: false });
@@ -1576,12 +1889,65 @@ function setNavigationView(viewId, sid = currentRow()?.sid) {
   buildChapterList();
 }
 
+let pendingContents = null;
+function renderContentsSelectors() {
+  const wrapper = document.getElementById('contents-selectors');
+  if (!products.some((item) => item.books?.length) || !state.dataset) { wrapper.hidden = true; return; }
+  wrapper.hidden = false;
+  const currentBook = state.dataset.contentSource?.bookId || state.collectionId;
+  pendingContents ||= { product: state.activeProductId, book: currentBook, experience: play };
+  let product = products.find((entry) => entry.id === pendingContents.product && entry.books?.length) || products.find((entry) => entry.books?.length);
+  pendingContents.product = product.id;
+  const savedSelection = mediaSavedSelections[product.id] || {};
+  const defaultBook = mediaProjection?.graph.find((entry) => entry.id === product.id)?.defaultExperience?.bookId;
+  let book = product.books.find((entry) => entry.id === pendingContents.book) || product.books.find((entry) => entry.id === savedSelection.book) || product.books.find((entry) => entry.id === defaultBook) || product.books[0];
+  pendingContents.book = book.id;
+  const defaultPair = mediaProjection?.graph.find((entry) => entry.id === product.id)?.defaultExperience;
+  let experience = book.experiences.find((entry) => entry.id === pendingContents.experience) || book.experiences.find((entry) => entry.id === savedSelection.experiences?.[book.id]) || book.experiences.find((entry) => defaultPair?.bookId === book.id && entry.id === defaultPair.experienceId) || book.experiences.find((entry) => entry.supported) || book.experiences[0];
+  pendingContents.experience = experience.id;
+  const populate = (id, entries, selected) => {
+    const select = document.getElementById(id);
+    select.replaceChildren(...entries.map((item) => { const option = document.createElement('option'); option.value = item.id; option.textContent = item.name || item.label || item.id; return option; }));
+    select.value = selected; select.hidden = entries.length < 2;
+    const text = document.getElementById(`${id}-text`); text.hidden = entries.length !== 1; text.textContent = entries[0]?.name || entries[0]?.label || entries[0]?.id || '';
+  };
+  populate('contents-product', products.map((item) => ({ id: item.id, name: productLabel(item, i18n.language).name })), product.id);
+  populate('contents-book', product.books, book.id);
+  populate('contents-experience', book.experiences, experience.id);
+  const same = pendingContents.product === state.activeProductId && pendingContents.book === currentBook && pendingContents.experience === play;
+  const action = document.getElementById('contents-open');
+  const savedSid = mediaResumeRecord?.s25b?.positions?.[product.id]?.[book.id]?.[experience.id]?.sid;
+  action.hidden = same; action.textContent = experience.supported ? i18n.t(savedSid ? 'navigation.resumeExperience' : 'navigation.openExperience', { name: experience.label, sid: savedSid }) : i18n.t('navigation.updateRequired');
+  const grouped = state.navigationModel?.views.find((view) => view.view_id === state.navigationViewId)?.type === 'grouped';
+  document.getElementById('chapter-list').hidden = !same || Boolean(grouped);
+  document.getElementById('navigation-groups').hidden = !same || !grouped;
+  if (!same) document.getElementById('navigation-view-label').hidden = true;
+  else document.getElementById('navigation-view-label').hidden = (state.navigationModel?.views.filter((view) => String(view.enabled) === 'true').length || 0) === 0;
+}
+async function openPendingContents() {
+  if (!pendingContents) return;
+  const position = { ...pendingContents }; const product = products.find((entry) => entry.id === position.product);
+  const item = product?.books?.find((book) => book.id === position.book)?.experiences.find((entry) => entry.id === position.experience);
+  if (!item?.supported) { await pwa.checkForUpdate({ force: true }); if (pwa.registration?.waiting) pwa.applyUpdate(); else pwa.showStatus(i18n.t('navigation.updateRequired')); return; }
+  audioPlayer.pause();
+  const saved = await profileStore.getExperienceResume(state.activeProfile.pid, position.experience, position.product, position.book);
+  let sid = saved?.sid;
+  if (!sid) {
+    try { const staged = isolatedDestinationSource(product, position.book); const data = await staged.loadExperience(position.experience, { collectionId: position.book }); sid = data.rows[0]?.sid; }
+    catch (_) { pwa.showStatus(i18n.t(navigator.onLine ? 'diksoochi.contentUnavailable' : 'diksoochi.offlineUnavailable')); return; }
+  }
+  if (!sid) return;
+  if (await openSavedPosition({ ...position, sid, language: saved?.language || state.language })) { closeOverlays(); pendingContents = null; }
+}
+
 function buildChapterList() {
   const model = state.navigationModel;
   const enabledViews = model ? model.views.filter((view) => String(view.enabled) === 'true').sort((a, b) => Number(a.order) - Number(b.order)) : [];
   const select = document.getElementById('navigation-view-select');
   const label = document.getElementById('navigation-view-label');
-  label.hidden = enabledViews.length < 2;
+  label.hidden = enabledViews.length === 0;
+  select.hidden = enabledViews.length < 2;
+  document.getElementById('navigation-view-text').hidden = enabledViews.length !== 1;
   select.replaceChildren(...enabledViews.map((view) => {
     const option = document.createElement('option');
     option.value = view.view_id;
@@ -1589,9 +1955,10 @@ function buildChapterList() {
     return option;
   }));
   select.value = state.navigationViewId || '';
+  document.getElementById('navigation-view-text').textContent = enabledViews.length === 1 ? select.options[0]?.textContent || '' : '';
   const grouped = model && model.views.find((view) => view.view_id === state.navigationViewId)?.type === 'grouped';
   const title = document.getElementById('chapters-title');
-  title.textContent = grouped ? translate('navigation.contents', 'Contents') : i18n.t('dialog.chapters');
+  title.textContent = translate('navigation.contents', 'Contents');
   const groupList = document.getElementById('navigation-groups');
   const list = document.getElementById('chapter-list');
   groupList.hidden = !grouped;
@@ -1660,7 +2027,7 @@ function buildChapterList() {
     button.append(number, name);
     list.appendChild(button);
   });
-  const multiple = chapters.length > 1 || enabledViews.length > 1;
+  const multiple = chapters.length > 1 || enabledViews.length > 1 || products.some((product) => product.books?.length);
   document.getElementById('chapter-trigger').hidden = !multiple;
   document.getElementById('chapters-button').hidden = !multiple;
 }
@@ -1682,7 +2049,7 @@ function collectionSymbol(collection) {
 
 function buildCollectionList() {
   const collections = state.dataset.collections || [];
-  const multiple = collections.length > 1;
+  const multiple = collections.length > 1 && !products.some((product) => product.books?.length);
   document.getElementById('collection-trigger').hidden = !multiple;
   document.getElementById('collections-button').hidden = !multiple;
   const list = document.getElementById('collection-list');
@@ -1714,6 +2081,7 @@ function updateCollectionUi() {
 }
 
 async function selectCollection(collectionId) {
+  invalidateSavedOpen();
   if (!collectionId || collectionId === state.collectionId) return;
   closeOverlays({ restoreFocus: false });
   showOnly('loading');
@@ -1812,6 +2180,7 @@ function bindEvents() {
     }
   });
   document.getElementById('retry-data-button').addEventListener('click', startRequestedExperience);
+  document.getElementById('error-home-button').addEventListener('click', goHome);
   document.getElementById('home-collections-input').addEventListener('change', (event) => {
     const input = event.currentTarget;
     const selection = useSelectedCollections(input.files);
@@ -1838,18 +2207,30 @@ function bindEvents() {
     if (state.activeProfile) await profileStore.setSelectedProduct(state.activeProfile.pid, button.dataset.productId);
     await startRequestedExperience();
   });
+  document.getElementById('book-list').addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-book-id]'); if (!button) return;
+    mediaBookSelection.set(mediaBookSelectionKey(state.activeProductId), button.dataset.bookId);
+    renderBookPills(); renderExperienceCards(); await startRequestedExperience();
+  });
   document.getElementById('experience-detail-close').addEventListener('click', () => closeHomeExperienceDetail({ focus: true }));
   updateDeviceLayout();
   document.getElementById('menu-button').addEventListener('click', (event) => { event.stopPropagation(); toggleMenu(); });
   document.getElementById('collection-trigger').addEventListener('click', () => openOverlay('collections-overlay'));
   document.getElementById('collections-button').addEventListener('click', () => openOverlay('collections-overlay'));
+  ['contents-product', 'contents-book', 'contents-experience'].forEach((id) => document.getElementById(id).addEventListener('change', (event) => {
+    const key = id.slice('contents-'.length); pendingContents[key] = event.target.value;
+    if (key === 'product') { pendingContents.book = ''; pendingContents.experience = ''; }
+    if (key === 'book') pendingContents.experience = '';
+    renderContentsSelectors();
+  }));
+  document.getElementById('contents-open').addEventListener('click', openPendingContents);
   document.getElementById('chapter-trigger').addEventListener('click', () => openOverlay('chapters-overlay'));
   document.getElementById('goto-button').addEventListener('click', () => openOverlay('goto-overlay'));
   document.getElementById('footer-goto-button').addEventListener('click', () => openOverlay('goto-overlay'));
   document.getElementById('chapters-button').addEventListener('click', () => openOverlay('chapters-overlay'));
   document.getElementById('help-button').addEventListener('click', () => openOverlay('help-overlay'));
-  document.getElementById('about-button').addEventListener('click', (event) => aboutDialog.open(event.currentTarget));
-  document.querySelectorAll('[data-about]').forEach((button) => button.addEventListener('click', (event) => aboutDialog.open(event.currentTarget)));
+  document.getElementById('about-button').addEventListener('click', (event) => { invalidateSavedOpen(); aboutDialog.open(event.currentTarget); });
+  document.querySelectorAll('[data-about]').forEach((button) => button.addEventListener('click', (event) => { invalidateSavedOpen(); aboutDialog.open(event.currentTarget); }));
   document.querySelectorAll('[data-analytics-info]').forEach((button) => button.addEventListener('click', () => openOverlay('analytics-info-overlay')));
   document.getElementById('language-button').addEventListener('click', () => openOverlay('language-overlay'));
   document.getElementById('questions-button').addEventListener('click', toggleQuestions);
@@ -1859,8 +2240,10 @@ function bindEvents() {
   document.getElementById('journey-back-button').addEventListener('click', returnFromJourney);
   document.querySelectorAll('[data-journey-view]').forEach((button) => button.addEventListener('click', () => setJourneyView(button.dataset.journeyView)));
   ['journey-cards', 'journey-table-body'].forEach((id) => document.getElementById(id).addEventListener('click', (event) => {
-    const item = event.target.closest('[data-journey-sid]');
-    if (item) toggleJourneyItem(item.dataset.journeySid);
+    const open = event.target.closest('[data-journey-open]');
+    if (open) { event.stopPropagation(); openJourneyRow(open.dataset.journeyOpen, open); return; }
+    const item = event.target.closest('[data-journey-key]');
+    if (item) toggleJourneyItem(item.dataset.journeyKey);
   }));
   document.querySelectorAll('[data-profile-pill]').forEach((button) => button.addEventListener('click', () => openOverlay('profile-menu-overlay')));
   document.getElementById('profile-preferences-button').addEventListener('click', () => openProfileForm(state.activeProfile, { focusPreferences: true }));
@@ -1917,7 +2300,14 @@ function bindEvents() {
     if (document.visibilityState === 'visible') checkForMediaUpdates();
   });
   window.addEventListener('online', () => checkForMediaUpdates());
+  window.addEventListener('pageshow', () => checkForMediaUpdates());
   document.addEventListener('keydown', (event) => {
+    const contents = document.getElementById('chapters-overlay');
+    if (event.key === 'Tab' && !contents.hidden) {
+      const controls = [...contents.querySelectorAll('button:not([disabled]), select:not([disabled]), a[href], [tabindex="0"]')].filter((node) => node.getClientRects().length);
+      if (controls.length && event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls.at(-1).focus(); return; }
+      if (controls.length && !event.shiftKey && document.activeElement === controls.at(-1)) { event.preventDefault(); controls[0].focus(); return; }
+    }
     if (event.key === 'Escape' && closeOverlays()) {
       event.preventDefault();
       return;

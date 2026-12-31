@@ -72,8 +72,7 @@ for (const entry of cases) {
   assert.ok(portable.rows.length, `${entry.experience}/${entry.book} has no rows`);
   assert.equal(portable.contentSource.type, 'media-book');
   assert.equal(portable.contentSource.bookId, entry.book);
-  assert.ok(productRequests.length, `${entry.experience}/${entry.book} did not load product configuration`);
-  productRequests.forEach((path) => assert.match(path, /^data\/experiences\/(?:collection\.csv|[^/]+\/(?:catalog\.csv|experience\.json))$/, `Scripture content leaked from product path ${path}`));
+  assert.equal(productRequests.length, 0, `${entry.experience}/${entry.book} must load its configuration from Media`);
   datasetContent(portable);
   results.push({ ...identity, scenario: 'Media data loading', status: 'pass', example: portable.rows[0].sid });
   results.push(browserResults.find((r) => r.product === identity.product && r.experience === identity.experience && r.book === identity.book && r.scenario === 'Verse UI') || { ...identity, scenario: 'Verse UI', status: 'not exercised', reason: 'Browser check did not run' });
@@ -91,7 +90,7 @@ for (const entry of cases) {
   if (silent) results.push(silent);
   const wrapping = browserResults.find((r) => r.product === identity.product && r.experience === identity.experience && r.book === identity.book && r.scenario === 'Chant wrapping UI');
   if (wrapping) results.push(wrapping);
-  console.log(`✓ ${entry.experience}/${entry.book}: ${portable.rows.length} media rows; ${new Set(productRequests).size} product configuration files`);
+  console.log(`✓ ${entry.experience}/${entry.book}: ${portable.rows.length} media rows; Media-owned configuration`);
   } catch (error) {
     results.push({ ...identity, scenario: 'Media data loading', status: 'fail', reason: error.message });
     console.error(`✗ ${entry.experience}/${entry.book}: ${error.message}`);

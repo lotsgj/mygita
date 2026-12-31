@@ -726,8 +726,8 @@ export async function loadCollectionExperience(experienceId, { version = '', col
   const contemplationCompositionUrl = optionalCatalogEntry(experienceCatalog, 'contemplations');
   const mediaCompositionUrl = optionalCatalogEntry(experienceCatalog, 'media');
   const collectionResources = experience.collectionResources?.[activeCollection] || {};
-  const audioCompositionUrl = collectionResources.audio || catalogEntry(experienceCatalog, 'audio', experienceId);
-  const imageCompositionUrl = collectionResources.images || catalogEntry(experienceCatalog, 'images', experienceId);
+  const audioCompositionUrl = collectionResources.audio || optionalCatalogEntry(experienceCatalog, 'audio');
+  const imageCompositionUrl = collectionResources.images || optionalCatalogEntry(experienceCatalog, 'images');
   const [sa, en, kn, sequence, audioComposition, imageComposition, deckComposition, illustrationComposition, contemplationComposition, mediaComposition] = await Promise.all([
     fetchTable(languageFile(verseCatalog, 'sa'), MASTER_HEADERS.sa, version),
     fetchTable(languageFile(verseCatalog, 'en'), MASTER_HEADERS.en, version),
@@ -788,7 +788,7 @@ export async function readCollectionTextFromFiles(fileList, url) {
   return file.text();
 }
 
-export async function loadCollectionExperienceWithReader(experienceId, { text, resolveMediaUrl, onLanguageFile = () => {}, collectionId = '', manifest = null, tableCache = new Map(), onCoreReady = null }) {
+export async function loadCollectionExperienceWithReader(experienceId, { text, resolveMediaUrl, onLanguageFile = () => {}, collectionId = '', manifest = null, tableCache = new Map(), onCoreReady = null, mediaConfiguration = null }) {
   const table = async (url, headers = null) => {
     const headerKey = Array.isArray(headers) ? headers.join('#') : headers ? String(headers) : '';
     const key = `${url}\n${headerKey}`;
@@ -800,10 +800,16 @@ export async function loadCollectionExperienceWithReader(experienceId, { text, r
     }
     return tableCache.get(key);
   };
-  const experienceRegistry = await table(EXPERIENCE_ROOT + '/collection.csv');
-  const experienceEntry = registryEntry(experienceRegistry, experienceId, 'Experience');
-  const experienceCatalog = await table(experienceEntry.catalog_url, ['content_type', 'content_url']);
-  const experience = JSON.parse(await text(catalogEntry(experienceCatalog, 'configuration', experienceId)));
+  let experience, experienceCatalog;
+  if (mediaConfiguration) {
+    experience = mediaConfiguration;
+    experienceCatalog = { rows: Object.entries(experience.resources || {}).map(([content_type, content_url]) => ({ content_type, content_url })) };
+  } else {
+    const experienceRegistry = await table(EXPERIENCE_ROOT + '/collection.csv');
+    const experienceEntry = registryEntry(experienceRegistry, experienceId, 'Experience');
+    experienceCatalog = await table(experienceEntry.catalog_url, ['content_type', 'content_url']);
+    experience = JSON.parse(await text(catalogEntry(experienceCatalog, 'configuration', experienceId)));
+  }
   if (experience.id !== experienceId || experience.schemaVersion !== 1) throw new Error('Unsupported experience configuration for ' + experienceId + '.');
   const registryPath = (type, language = '') => {
     if (!manifest) return `${COLLECTION_ROOT}/${type}/collection${language ? `_${language}` : ''}.csv`;
@@ -829,8 +835,8 @@ export async function loadCollectionExperienceWithReader(experienceId, { text, r
   const contemplationCompositionUrl = optionalCatalogEntry(experienceCatalog, 'contemplations');
   const mediaCompositionUrl = optionalCatalogEntry(experienceCatalog, 'media');
   const collectionResources = experience.collectionResources?.[activeCollection] || {};
-  const audioCompositionUrl = collectionResources.audio || catalogEntry(experienceCatalog, 'audio', experienceId);
-  const imageCompositionUrl = collectionResources.images || catalogEntry(experienceCatalog, 'images', experienceId);
+  const audioCompositionUrl = collectionResources.audio || optionalCatalogEntry(experienceCatalog, 'audio');
+  const imageCompositionUrl = collectionResources.images || optionalCatalogEntry(experienceCatalog, 'images');
   const chapterDeclaration = manifest?.chapters;
   const mastersAndSequence = Promise.all([
     Promise.all(languages.map(async (language) => [language, await table(languageUrls[language], language === sourceLanguage ? (chapterDeclaration ? CHAPTER_SOURCE_MASTER_HEADERS : MASTER_HEADERS.sa) : (chapterDeclaration ? CHAPTER_LOCALIZED_MASTER_HEADERS : LOCALIZED_MASTER_HEADERS))])),
@@ -839,13 +845,16 @@ export async function loadCollectionExperienceWithReader(experienceId, { text, r
     chapterDeclaration ? Promise.all(Object.entries(chapterDeclaration.localized || {}).map(async ([language, path]) => [language, await table(path, CHAPTER_NAME_HEADERS)])) : []
   ]);
   const optionalCompositions = Promise.all([
-    table(audioCompositionUrl, audioCompositionHeaders(experience)),
-    table(imageCompositionUrl, ['cid', 'snum', 'sid', 'chapter_icon_collection', 'chapter_icon_order']),
+    audioCompositionUrl ? table(audioCompositionUrl, audioCompositionHeaders(experience)) : null,
+    imageCompositionUrl ? table(imageCompositionUrl, ['cid', 'snum', 'sid', 'chapter_icon_collection', 'chapter_icon_order']) : null,
     deckCompositionUrl ? table(deckCompositionUrl, DECK_COMPOSITION_HEADERS) : null,
     illustrationCompositionUrl ? table(illustrationCompositionUrl, ILLUSTRATION_COMPOSITION_HEADERS) : null,
     contemplationCompositionUrl ? table(contemplationCompositionUrl, CONTEMPLATION_COMPOSITION_HEADERS) : null,
     mediaCompositionUrl ? table(mediaCompositionUrl, MEDIA_COMPOSITION_HEADERS) : null
   ]);
+  // Optional requests start alongside the core; observe early failures immediately.
+  // The original promise is still awaited below, so callers retain its error.
+  optionalCompositions.catch(() => {});
   const [masters, sequence, chapterTable, chapterNames] = await mastersAndSequence;
   const masterTables = Object.fromEntries(masters);
   const sa = masterTables[sourceLanguage];
@@ -854,7 +863,7 @@ export async function loadCollectionExperienceWithReader(experienceId, { text, r
   if (chapterTable) {
     joinChapterRegistry(masterTables, chapterTable, chapterNames);
   }
-  const supportsTextFirst = experience.id === 'gita-sara' || (!deckCompositionUrl && !illustrationCompositionUrl && !contemplationCompositionUrl && !mediaCompositionUrl);
+  const supportsTextFirst = Boolean(experience.bindings?.['primary-verse']) || (!deckCompositionUrl && !illustrationCompositionUrl && !contemplationCompositionUrl && !mediaCompositionUrl);
   if (supportsTextFirst && typeof onCoreReady === 'function') {
     const aligned = (headers, rows = sa.rows) => ({
       headers,
@@ -877,7 +886,10 @@ export async function loadCollectionExperienceWithReader(experienceId, { text, r
     coreDataset.hydrating = true;
     await onCoreReady(coreDataset);
   }
-  const [audioComposition, imageComposition, deckComposition, illustrationComposition, contemplationComposition, mediaComposition] = await optionalCompositions;
+  const [audioInput, imageInput, deckComposition, illustrationComposition, contemplationComposition, mediaComposition] = await optionalCompositions;
+  const emptyComposition = (headers) => ({ headers, rows: selectedSourceRows(sa, sequence).map((row) => Object.fromEntries(headers.map((header) => [header, ['cid', 'snum', 'sid'].includes(header) ? row[header] : '']))) });
+  const audioComposition = audioInput || emptyComposition(audioCompositionHeaders(experience));
+  const imageComposition = imageInput || emptyComposition(['cid', 'snum', 'sid', 'chapter_icon_collection', 'chapter_icon_order']);
   async function localCatalogs(type, composition, collectionField, headers, declaredIds = []) {
     const registry = await table(registryPath(type));
     const catalogs = new Map();
@@ -945,8 +957,8 @@ export async function loadCollectionExperienceWithReader(experienceId, { text, r
     return catalogs;
   }
   const [audioCollections, imageCatalogs, deckCatalogs, illustrationCatalogs, contemplationCatalogs] = await Promise.all([
-    localAudioCatalogs(),
-    localCatalogs('images', imageComposition, 'chapter_icon_collection', ['sid', 'order', 'image_url']),
+    audioCompositionUrl ? localAudioCatalogs() : { catalogs: new Map(), cueIndexes: new Map(), cueErrors: new Map() },
+    imageCompositionUrl ? localCatalogs('images', imageComposition, 'chapter_icon_collection', ['sid', 'order', 'image_url']) : new Map(),
     deckComposition ? localCatalogs('deck', deckComposition, 'deck_collection', DECK_CATALOG_HEADERS, bindingCollections(experience, 'deck')) : new Map(),
     illustrationComposition ? localLocalizedCatalogs({
       type: 'images', composition: illustrationComposition, collectionField: 'image_collection',

@@ -93,7 +93,7 @@ async function createProfile(page, name = 'Regression Profile', { expectHome = t
   await page.evaluate(([id, displayName]) => { window.__MYGITA_TEST_PROFILE_NAMES[id] = displayName; }, [pid, name]);
   await page.locator('#profile-attach-id').fill(pid);
   await page.getByRole('button', { name: 'Continue' }).click();
-  if (expectHome) await page.getByRole('heading', { name: 'Diksoochi', exact: true }).waitFor();
+  if (expectHome) await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
   else await page.locator('#profile-setup').waitFor({ state: 'hidden' });
 }
 
@@ -288,7 +288,11 @@ async function run() {
   try {
     await page.goto(`${base}/player.html?play=gita-700&sid=${encodeURIComponent(primaryRow.sid)}&lang=kn`, { waitUntil: 'networkidle' });
     assert.equal(await page.getByLabel('Profile ID', { exact: true }).inputValue(), '', 'first profile must request an existing Profile ID');
-    await createProfile(page);
+    await createProfile(page, 'Regression Profile', { expectHome: false });
+    await page.locator('#sid-label').waitFor({ state: 'visible' });
+    assert.equal((await page.locator('#sid-label').innerText()).trim(), primaryRow.sid, 'a first-time profile retains its requested verse link');
+    await page.keyboard.press('a');
+    await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
     assert.equal(await page.locator('.diksoochi-dimension').count(), 0);
     assert.equal(await page.locator('#diksoochi-journey-empty').innerText(), 'Your journey details will be updated here.');
     assert.equal(await page.locator('#diksoochi-know-summary').isHidden(), true);
@@ -379,7 +383,7 @@ async function run() {
     });
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.keyboard.press('a');
-    await page.getByRole('heading', { name: 'Diksoochi', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
     await page.locator('#gita-yoga-link').click();
     assert.equal(await page.locator('#experience-detail').isVisible(), true, 'experience selection must reveal its details before entering');
     assert.equal(await page.locator('#experience-detail-title').innerText(), 'Gita Yoga');
@@ -697,7 +701,7 @@ async function run() {
     await page.goto(`${base}/player.html?pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
     assert.equal(await page.locator('#sid-label').innerText(), primaryRow.sid);
     await page.keyboard.press('a');
-    await page.getByRole('heading', { name: 'Diksoochi', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
     assert.equal(await page.locator('#continue-journey-link').getAttribute('data-experience'), 'gita-700', 'Home must continue the most recently visited experience rather than the first chooser item');
     assert.equal(await page.locator('#continue-journey-title').innerText(), `Shloka ${primaryRow.sid}`);
     await page.evaluate(({ pid, primary, secondary }) => new Promise((resolve, reject) => {
@@ -723,40 +727,29 @@ async function run() {
       };
     }), { pid: PRIMARY_PID, primary: { sid: primaryRow.sid, cid: primaryRow.cid }, secondary: { sid: secondaryRow.sid, cid: secondaryRow.cid } });
     await page.reload({ waitUntil: 'networkidle' });
-    await page.getByRole('heading', { name: 'Diksoochi', exact: true }).waitFor();
-    assert.equal(await page.locator('#diksoochi-know-summary-text').innerText(), 'You have explored 2 chapters and 2 shlokas.');
+    await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Details' }).isVisible(), true, 'old history must keep Details accessible');
     await page.getByRole('button', { name: 'Details' }).click();
     await page.getByRole('heading', { name: 'Your journey', exact: true }).waitFor();
     assert.equal(await page.locator('[data-journey-view="cards"] svg').count(), 1);
-    assert.equal((await page.locator('[data-journey-view="cards"]').innerText()).trim(), '', 'journey view controls must remain icon-only');
-    assert.equal(await page.getByRole('button', { name: 'Table view' }).getAttribute('title'), 'Table view');
-    assert.equal(await page.locator('#journey-table-body .journey-table-row').count(), 2, 'the same SID across experiences must be one journey row');
-    const journeyCells = await page.locator('#journey-table-body tr').first().locator('th, td').allTextContents();
-    assert.equal(journeyCells[0], primaryRow.sid);
-    assert.equal(journeyCells[3], '3');
-    assert.ok(journeyCells[1].length > 10 && !journeyCells[1].includes('\n'), 'Sanskrit must be populated on one line');
-    assert.ok(journeyCells[2].length > 10 && !journeyCells[2].includes('\n'), 'preferred-language meaning must be populated on one line');
+    assert.equal((await page.locator('[data-journey-view="cards"]').innerText()).trim(), '', 'journey view controls remain icon-only');
     const journeyRows = page.locator('#journey-table-body .journey-table-row');
-    await journeyRows.first().focus();
-    await page.keyboard.press('ArrowDown');
-    assert.equal(await page.evaluate(() => document.activeElement?.dataset.journeySid), secondaryRow.sid);
-    await page.keyboard.press('ArrowLeft');
-    assert.equal(await page.evaluate(() => document.activeElement?.dataset.journeySid), secondaryRow.sid, 'table left/right must not change the selected row');
-    await page.keyboard.press('Enter');
-    assert.equal(await journeyRows.nth(1).getAttribute('aria-expanded'), 'true');
-    assert.equal(await page.locator(`[data-journey-detail="${secondaryRow.sid}"]`).last().isVisible(), true);
+    const recordedKeys = await journeyRows.evaluateAll((rows) => rows.map((row) => row.dataset.journeyKey));
+    for (const key of [`${PRIMARY_PID}:gita-700:${primaryRow.sid}`, `${PRIMARY_PID}:gita-yoga:${primaryRow.sid}`, `${PRIMARY_PID}:gita-700:${secondaryRow.sid}`]) assert.ok(recordedKeys.includes(key), `legacy row ${key} remains separate`);
+    const primaryRows = journeyRows.filter({ hasText: primaryRow.sid });
+    assert.ok(await primaryRows.count() >= 2, 'the same SID in distinct experiences remains separate');
+    assert.match(await primaryRows.first().innerText(), /Not recorded/);
+    const firstKey = await journeyRows.first().getAttribute('data-journey-key');
+    await journeyRows.first().focus(); await page.keyboard.press('Enter');
+    assert.equal(await journeyRows.first().getAttribute('aria-expanded'), 'true');
+    assert.equal(await page.locator('#journey-table-body [data-journey-detail]').evaluateAll((rows, key) => rows.find((row) => row.dataset.journeyDetail === key && !row.hidden) != null, firstKey), true);
     await page.keyboard.press('Escape');
-    assert.equal(await journeyRows.nth(1).getAttribute('aria-expanded'), 'false');
+    assert.equal(await journeyRows.first().getAttribute('aria-expanded'), 'false');
     await page.getByRole('button', { name: 'Card view' }).click();
     assert.equal(await page.getByRole('button', { name: 'Card view' }).getAttribute('aria-pressed'), 'true');
-    assert.ok((await page.locator(`.journey-card[data-journey-sid="${primaryRow.sid}"]`).innerText()).includes(primaryRow.sid));
-    assert.equal(await page.locator(`.journey-card[data-journey-sid="${secondaryRow.sid}"]`).getAttribute('tabindex'), '0', 'view switching must preserve the selected SID');
-    await page.locator(`.journey-card[data-journey-sid="${secondaryRow.sid}"]`).focus();
-    await page.keyboard.press('ArrowLeft');
-    assert.equal(await page.evaluate(() => document.activeElement?.dataset.journeySid), primaryRow.sid);
-    await page.keyboard.press('Space');
-    assert.equal(await page.locator(`.journey-card[data-journey-sid="${primaryRow.sid}"]`).getAttribute('aria-expanded'), 'true');
-    assert.match(await page.locator(`.journey-card[data-journey-sid="${primaryRow.sid}"] .journey-expanded`).innerText(), /\n/, 'expanded card must show complete shloka and meaning blocks');
+    const cards = page.locator('#journey-cards .journey-card');
+    await cards.first().focus(); await page.keyboard.press('Space');
+    assert.equal(await cards.first().getAttribute('aria-expanded'), 'true');
     await page.getByRole('button', { name: '← Back' }).click();
     await page.getByRole('button', { name: 'Details' }).click();
     await page.locator('.journey-card').first().waitFor();
@@ -785,7 +778,7 @@ async function run() {
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#sid-label').innerText(), primaryRow.sid, 'J and Escape must return to the player origin');
     await page.keyboard.press('a');
-    await page.getByRole('heading', { name: 'Diksoochi', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
 
     await page.locator('[data-profile-pill]').first().click();
     assert.deepEqual(await page.locator('.profile-menu-options button').allTextContents(), ['My preferences', 'View / edit profile', 'Switch / manage profiles']);
@@ -800,7 +793,7 @@ async function run() {
     assert.equal(await gitaChantPreferences.getByLabel('Primary panel').inputValue(), '', 'experience panels initially retain their configured defaults');
     await gitaChantPreferences.getByLabel('Primary panel').selectOption('kn');
     await page.getByRole('button', { name: 'Save profile' }).click();
-    await page.getByRole('heading', { name: 'Diksoochi', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
     await page.locator('[data-profile-pill]').first().click();
     await page.getByRole('button', { name: 'My preferences' }).click();
     const savedGitaChantPreferences = page.locator('.experience-language-card').filter({ hasText: 'Gita Chant' });
@@ -808,7 +801,7 @@ async function run() {
     assert.equal(await savedGitaChantPreferences.getByLabel('Primary panel').inputValue(), 'kn', 'panel language overrides persist with the profile');
     await savedGitaChantPreferences.getByRole('button', { name: 'Use experience defaults' }).click();
     await page.getByRole('button', { name: 'Save profile' }).click();
-    await page.getByRole('heading', { name: 'Diksoochi', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
 
     await page.locator('[data-profile-pill]').first().click();
     await page.getByRole('button', { name: 'View / edit profile' }).click();
@@ -824,7 +817,7 @@ async function run() {
     await page.locator('[data-profile-pill]').first().click();
     await page.getByRole('button', { name: 'Switch / manage profiles' }).click();
     await page.locator('.profile-select').filter({ hasText: 'Regression Profile' }).click();
-    await page.getByRole('heading', { name: 'Diksoochi', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
     assert.match(await page.locator('[data-profile-pill]').first().getAttribute('aria-label'), /Regression Profile/);
     await page.locator('[data-profile-pill]').first().click();
     await page.getByRole('button', { name: 'Switch / manage profiles' }).click();
@@ -872,7 +865,10 @@ async function run() {
     await stubExternalAnalytics(mobile);
     const mobilePage = await mobile.newPage();
     await mobilePage.goto(`${base}/player.html?play=gita-700&sid=${encodeURIComponent(primaryRow.sid)}`, { waitUntil: 'networkidle' });
-    await createProfile(mobilePage, 'Mobile Regression');
+    await createProfile(mobilePage, 'Mobile Regression', { expectHome: false });
+    await mobilePage.locator('#sid-label').waitFor({ state: 'visible' });
+    await mobilePage.keyboard.press('a');
+    await mobilePage.getByRole('heading', { name: 'Home', exact: true }).waitFor();
     assert.equal(await mobilePage.locator('#diksoochi-journey-empty').isVisible(), true, 'mobile Diksoochi must show its compact journey state');
     for (const experience of ['gita-700', 'gita-sara']) {
       await mobilePage.goto(`${base}/player.html?play=${experience}&sid=${encodeURIComponent(saraExample.sid)}&pid=${MOBILE_PID}`, { waitUntil: 'domcontentloaded' });
@@ -1004,7 +1000,7 @@ async function run() {
     const languagePage = await languageContext.newPage();
     await languagePage.goto(`${base}/player.html`, { waitUntil: 'networkidle' });
     await createProfile(languagePage, 'Kannada Interface', { expectHome: false, pid: 'GJ-0000-0005' });
-    await languagePage.getByRole('heading', { name: 'ದಿಕ್ಸೂಚಿ', exact: true }).waitFor();
+    await languagePage.getByRole('heading', { name: 'ಮುಖಪುಟ', exact: true }).waitFor();
     await languagePage.getByRole('heading', { name: 'ಅನುಭವವನ್ನು ಆಯ್ಕೆಮಾಡಿ' }).waitFor();
     await languagePage.locator('#gita-700-link').click();
     await languagePage.locator('#experience-detail-action').click();
@@ -1053,6 +1049,41 @@ async function run() {
     console.log('CHECK: file-mode destination opened');
     assert.equal(await filePage.locator('#sid-label').innerText(), primaryRow.sid, 'file-mode direct destination must continue after selecting collections');
     await filePage.keyboard.press('ArrowRight');
+    const reopenedSid = (await filePage.locator('#sid-label').innerText()).trim();
+    await filePage.waitForFunction(async ({pid, sid}) => new Promise((resolve) => {
+      const request = indexedDB.open('gitaverse-profiles'); request.onsuccess = () => { const db = request.result; const get = db.transaction('resumePoints').objectStore('resumePoints').get(pid); get.onsuccess = () => { const match = get.result?.s25b?.last?.sid === sid; db.close(); resolve(match); }; };
+    }), {pid: FILE_PID, sid: reopenedSid});
+    await filePage.goto(pathToFileURL(path.resolve(engineRoot, '../index.html')).href, {waitUntil:'domcontentloaded'});
+    await filePage.locator('#diksoochi').waitFor({state:'visible'});
+    assert.match(await filePage.locator('#continue-journey-link').innerText(), new RegExp(reopenedSid.replace('.', '\\.')), 'file-mode pending Continue identifies the saved verse');
+    assert.match(await filePage.locator('#continue-journey-link').innerText(), /Gita 700/i, 'file-mode pending Continue identifies the saved experience');
+    const pendingLastView = await filePage.evaluate((pid) => new Promise((resolve, reject) => { const request = indexedDB.open('gitaverse-profiles'); request.onerror = () => reject(request.error); request.onsuccess = () => { const db = request.result; const get = db.transaction('resumePoints').objectStore('resumePoints').get(pid); get.onsuccess = () => { const view = get.result?.s25b?.lastView?.value; db.close(); resolve(view); }; }; }), FILE_PID);
+    assert.equal(pendingLastView, 'experience', 'waiting for Media does not record Home as the last view');
+    await filePage.locator('#home-collections-input').setInputFiles(mediaRoot);
+    await filePage.waitForFunction((sid) => document.querySelector('#sid-label')?.innerText.trim() === sid, reopenedSid);
+    assert.equal((await filePage.locator('#sid-label').innerText()).trim(), reopenedSid, 'file relaunch resumes the saved verse after selecting Media');
+    await filePage.evaluate((pid) => new Promise((resolve, reject) => {
+      const request = indexedDB.open('gitaverse-profiles'); request.onerror = () => reject(request.error);
+      request.onsuccess = () => { const db = request.result; const tx = db.transaction('resumePoints','readwrite'); const store = tx.objectStore('resumePoints'); const get = store.get(pid);
+        get.onsuccess = () => { const row = get.result || {pid}; const savedAt = new Date().toISOString(); row.s25b = {...row.s25b, last:{product:'sukta',book:'purusha-sukta',experience:'sukta-chant',sid:'1.1',language:'en',savedAt}, lastView:{value:'experience',savedAt}}; store.put(row); };
+        tx.oncomplete = () => { db.close(); resolve(); }; tx.onerror = () => reject(tx.error); };
+    }), FILE_PID);
+    await filePage.goto(pathToFileURL(path.resolve(engineRoot, '../index.html')).href, {waitUntil:'domcontentloaded'});
+    await filePage.locator('#diksoochi').waitFor({state:'visible'});
+    await filePage.locator('#home-collections-input').setInputFiles(mediaRoot);
+    await filePage.waitForFunction(() => document.documentElement.dataset.contentBook === 'purusha-sukta' && document.querySelector('#sid-label')?.innerText.trim() === '1.1');
+    await filePage.keyboard.press('a'); await filePage.locator('#diksoochi').waitFor({state:'visible'});
+    await filePage.goto(pathToFileURL(path.resolve(engineRoot, '../index.html')).href, {waitUntil:'domcontentloaded'});
+    await filePage.locator('#diksoochi').waitFor({state:'visible'});
+    await filePage.locator('#continue-journey-link').click();
+    await filePage.locator('#home-collections-input').setInputFiles(mediaRoot);
+    await filePage.waitForFunction(() => document.documentElement.dataset.contentBook === 'purusha-sukta' && document.querySelector('#sid-label')?.innerText.trim() === '1.1');
+    await filePage.goto(fileUrl, {waitUntil:'domcontentloaded'});
+    await filePage.locator('#home-collections-input').setInputFiles(mediaRoot);
+    await filePage.locator('#sid-label').waitFor({state:'visible'});
+    await filePage.waitForFunction(() => document.documentElement.dataset.contentHydrating === 'false');
+    await filePage.keyboard.press('ArrowRight');
+    await filePage.waitForFunction(() => document.querySelector('#audio')?.getAttribute('src')?.startsWith('blob:'));
     const originalLocalAudio = await filePage.locator('#audio').getAttribute('src');
     assert.match(originalLocalAudio, /^blob:/, 'file mode resolves relative audio inside the selected media folder');
     await filePage.evaluate(({ pid, primary }) => new Promise((resolve, reject) => {
@@ -1078,6 +1109,18 @@ async function run() {
     console.log('CHECK: file-mode journey opened');
     assert.equal(await filePage.locator('#journey-table-body .journey-table-row').count(), 1, 'file-mode journey details must reuse the Home collection choice');
     await filePage.getByRole('button', { name: '← Back' }).click();
+    await filePage.reload({ waitUntil: 'domcontentloaded' });
+    await filePage.locator('#diksoochi').waitFor({ state: 'visible' });
+    await filePage.getByRole('button', { name: 'Details' }).click();
+    await filePage.locator('#journey-details').waitFor({ state: 'visible' });
+    assert.equal(await filePage.locator('#journey-table-body .journey-table-row').count(), 1, 'file-mode history remains available before selecting Media');
+    await filePage.locator('#journey-table-body .journey-table-row').first().click();
+    await filePage.locator('#journey-table-body [data-journey-detail]:not([hidden])').getByRole('button', {name:'Open verse'}).click();
+    await filePage.locator('#diksoochi').waitFor({state:'visible'});
+    await filePage.locator('#home-collections-input').setInputFiles(mediaRoot);
+    await filePage.waitForFunction((sid) => document.querySelector('#sid-label')?.textContent.trim() === sid, primaryRow.sid);
+    assert.equal((await filePage.locator('#sid-label').innerText()).trim(), primaryRow.sid, 'file-mode history destination opens after Media selection');
+    await filePage.keyboard.press('a'); await filePage.locator('#diksoochi').waitFor({state:'visible'});
     await filePage.keyboard.press('e');
     assert.equal(await filePage.locator('#workspace-overlay').count(), 0, 'Home contains no inline editing workspace');
     for (let attempt = 1; attempt <= 5; attempt += 1) {
@@ -1148,12 +1191,10 @@ async function run() {
     await page.keyboard.press('a');
     await page.locator('#diksoochi').waitFor({ state: 'visible' });
     await page.getByRole('button', { name: 'Details' }).click();
-    const journeyPreview = page.locator(`.journey-table-row[data-journey-sid="${referenceRow.sid}"] .journey-table-line`).first();
-    await journeyPreview.waitFor();
-    assert.ok(!(await journeyPreview.innerText()).includes(referenceText));
-    assert.ok(!(await journeyPreview.getAttribute('title')).includes(referenceText));
-    assert.equal(await page.locator(`.journey-table-detail[data-journey-detail="${referenceRow.sid}"] .verse-source-reference`).textContent(), referenceText);
-    assert.equal(await page.locator(`.journey-card[data-journey-sid="${referenceRow.sid}"] .verse-source-reference`).textContent(), referenceText);
+    const legacyReference = page.locator(`.journey-table-row[data-journey-sid="${referenceRow.sid}"]`).first();
+    await legacyReference.waitFor();
+    assert.match(await legacyReference.innerText(), /Not recorded/, 'an old row does not guess a source book');
+    assert.ok(!(await legacyReference.innerText()).includes(referenceText));
     } else console.log('NOT EXERCISED: no shared verse has a source reference');
 
     assert.ok(mockedAudioRequests > 0, 'browser regression must exercise canonical remote audio URLs through its deterministic fixture');

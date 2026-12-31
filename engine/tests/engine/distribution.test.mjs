@@ -46,10 +46,12 @@ test('public experience ids are configured separately from reusable renderers', 
 
 test('invalid renderer and experience references fail clearly', () => {
   assert.throws(() => normalizeDistribution({ ...sample, defaultExperience: 'missing' }), /default experience/);
-  assert.throws(() => configureExperiences(normalizeDistribution({
+  configureExperiences(normalizeDistribution({
     ...sample,
     experiences: [{ id: 'listen', renderer: 'player-99', label: 'Listen' }]
-  })), /unavailable renderer player-99/);
+  }));
+  assert.equal(getExperience('listen').supported, false);
+  assert.equal(getExperience('listen').available, true);
 });
 
 test('repository launcher and distribution builder are present', async () => {
@@ -73,4 +75,12 @@ test('the reusable engine owns only font assets', async () => {
 test('products live inside the Verses repository', async () => {
   await access(path.join(repositoryRoot, 'products/gita/data/distribution.json'));
   await access(path.join(repositoryRoot, 'products/sukta/data/distribution.json'));
+});
+
+test('a book-specific experience definition uses its own renderer', async () => {
+  const { makeExperience } = await import('../../js/player/renderers/registry.js');
+  const first = makeExperience({ id: 'shared', renderer: 'player-2' });
+  const second = makeExperience({ id: 'shared', renderer: 'player-4' });
+  assert.equal(first.renderer, 'player-2'); assert.equal(second.renderer, 'player-4');
+  assert.equal(first.supported, true); assert.equal(second.supported, true);
 });

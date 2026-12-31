@@ -41,6 +41,11 @@ async function run() {
   const browser = await chromium.launch(launchOptions);
   const context = await browser.newContext();
   const page = await context.newPage();
+  await page.route('**/docs/assets/docs.bundle.js*', (route) => {
+    const source = fs.readFileSync(path.join(root, 'docs/assets/docs.bundle.js'), 'utf8');
+    const body = source.replace(/\}\)\(\);\s*$/, 'globalThis.__RACHANA_TEST_PROFILE_STORE__ = profileStore;\n})();');
+    return route.fulfill({ status:200, contentType:'application/javascript', body });
+  });
   const errors = [];
   page.on('pageerror', (error) => {
     errors.push(error.stack || error.message);
@@ -71,6 +76,13 @@ async function run() {
     await page.waitForFunction(() => document.getElementById('docs-profile-pill').getAttribute('aria-label')?.includes('Rachana Regression'));
     assert.match(await page.locator('#docs-profile-pill').getAttribute('aria-label'), /Rachana Regression/);
     assert.match(await page.locator('#docs-gitaverse-link').getAttribute('href'), /[?&]pid=1(?:&|$)/);
+    const deleted = await page.evaluate(async () => {
+      const store = window.__RACHANA_TEST_PROFILE_STORE__;
+      const profile = await store.save({name:'Temporary',dob:'1990-01-01',interfaceLanguage:'en',contentLanguage:'en',analyticsConsent:true});
+      await store.remove(profile.pid);
+      return await store.get(profile.pid) === null;
+    });
+    assert.equal(deleted, true, 'Rachana can delete a profile using the shared store');
 
     await page.getByRole('button', { name: 'About Gitaverse' }).click();
     await page.getByRole('heading', { name: 'About Gitaverse' }).waitFor();

@@ -232,3 +232,66 @@ Tests: full MyGita regression passed against clean Media `c33b497`; existing Med
 
 ## W-0039 · 2026-12-30 · Codex · S-25 · Stage A joint local checkpoint
 Tests: full app regression passed on isolated Media `c207feddbe2b5320b149b9310b36779130cb3d63`; actual structural and configuration parity empty across two products, three books and six combinations. Claude reports Media and Admin tests passing on Admin `e76fd536c421877a97a92905811a1b97653af932` with Kit `4.20261230-083632`. Sukta audio and one wrapping case lacked examples. App checkpoint is this commit; installed-device rehearsal and release remain pending.
+
+## 2026-12-30 · Codex · S-25 · Stage B contract for review
+Changed: draft product-specific experience associations, shared cards, auto-availability/default rules, safe progress migration, offline and performance acceptance; list open API, publication and migration questions for Claude. No code, Media or release changes.
+
+## 2026-12-30 · Codex · S-25 · Stage B review revision
+Changed: incorporated Claude review and user decisions, including read-time availability, v2 config, image caching/size, v4 profile rollback, migration UX and Home mock-ups. No implementation or release; final review requested.
+
+## 2026-12-30 · Codex · S-25 · Home mock-up correction
+Changed: retain the current Choose an experience / product pills / experience cards layout; leave multi-book selection for review. No implementation.
+
+## 2026-12-30 · Codex · S-25 · Product and book selection mock-ups
+Changed: Home uses product pills, auto-selected sole book or book pills and selected-book experience cards; Contents uses product/book/experience/view dropdowns. Claude review requested; no implementation.
+
+## 2026-12-30 · Codex · S-25 · Contents and history review
+Changed: incorporate Claude’s Home/Contents review, focus and navigation behavior, live card/journey mock-ups, book-aware history and A/B rollback acceptance; user approval pending. No code or Media changes.
+
+## 2026-12-30 · Codex · S-25 · Stage B contract approved
+User approved the contract with six clarifications; Claude has no blocking objections. Added proposed tests-first implementation plan, including payloads, v2 Kit, Claude checkpoints, rollback reconciliation and baseline. Implementation, commit, push and release not authorized.
+
+## W-0040 · 2026-12-30 · Codex · S-25 · Stage B step 1
+User approved local steps 1–6; commits, pushes and release require separate approval. Tests-first and payload checkpoint in progress; Samsung S24 baseline pending, Claude review required before step 2.
+
+## W-0040 · 2026-12-30 · Codex · S-25 · Step 1 checkpoint
+Verified A profile/Kit shapes and fixed Sukta SID lists; added six intentionally failing B tests (Kit APIs absent), 14 A controls pass; payload handoff ready for Claude. Samsung Galaxy S24 benchmark not measured; step 2 waits for Claude review. No commit or release.
+
+## W-0040 · 2026-12-30 · Codex · S-25 · Step 2 started
+Claude accepted step 1 with nine clarifications; recorded in step 1 handoff. Implementing v2 Kit locally; S24 baseline remains pending. No commit or push authorized.
+
+## W-0040 · 2026-12-30 · Codex · Stage B Kit in progress
+Local candidate `4.20261230-154100`: v2 association/read resolver and card-size policy started; 148 Stage A unit controls pass; two planner tests remain red. V2 plans, image publication, fixture and full validation remain incomplete; do not use for Media/Admin yet.
+
+## W-0040 · 2026-12-30 · Codex · Stage B Kit checkpoint
+Kit candidate `4.20261230-162350`, v2 fixture and clean validator output ready for Claude step 3. Full regression passed: engine 6, unit 185, contract 32, Gita contract 4, all browser/Media parity checks; Sukta audio and a wrapping case lacked examples. Samsung S24 baseline and joint verification pending; no commit or push.
+
+## W-0040 · 2026-12-30 · Codex · Inventory ordering fix
+Kit `4.20261230-175637` sorts published inventory paths in Media character order; the three-name regression failed before and passes after. Full app regression passes (engine 6, unit 186, contract 32, Gita contract 4, browsers and Media parity). Claude must rebuild/retest Media/Admin before freeze.
+
+## 2026-12-31 · Codex · S-25 · Simplified history and Continue design
+User chose one mixed old/new history list, missing product/book “Not recorded”, no history migration or ledger, and legacy Continue read independently. Updated contract/plan; Claude review requested for resume precedence and deletion cleanup. No code changes.
+
+## W-0041 · 2026-12-31 · Codex · S-25 Stage B history and Continue
+Implemented separate legacy and book-aware history, Continue/rollback compatibility, guarded profile storage and Rachana bundle integration. Full local regression passes: engine 6, unit 196, contract 32, Gita contract 4, platform/Stage A/Stage B/Gita/navigation/Sukta/Rachana browsers and Media parity; expanded rollback assertion also passes. Media `ab49787` clean; Kit `4.20261230-175637` unchanged. Sukta audio and Gita chant wrapping lacked suitable examples. Step 5 and joint verification remain; no commit or push.
+
+## W-0042 · 2026-12-31 · Codex · S-25 Step 4 review fixes
+Retained full file-mode pending destinations; isolated destination preflight preserves the reader on same/cross-product load failure; history shows Sanskrit and preferred-language meaning with English fallback and an accessible open icon. Added old-Gita attribution, both Sukta books, keyboard, offline, Continue-link and file-resume checks. Full regression: engine 6, unit 196, contract 32, Gita contract 4, all browser suites and Media parity pass against clean Media `ab49787`. Kit `4.20261230-175637` unchanged; re-review pending.
+
+## W-0043 · 2026-12-31 · Codex · S-25 Step 4 core-first re-review fixes
+Restored core-first saved-verse opening, optional-failure handling, request cancellation and busy indicators; populated file-mode Continue before Home appears. Full app regression passes: engine 6, unit 196, contract 32, Gita 4, all browsers and Media parity against clean Media `df984e3`; two content examples not exercised. Public Kit version unchanged, shared bundle hash changed; Claude re-review and Media/Admin rechecks before freeze pending. Samsung S24 timing not measured; no commit or push.
+
+## W-0044 · 2026-12-31 · Codex · S-25 Step 4 menu audio hydration
+Post-core hydration now follows the active reader instead of the pre-core saved-open token; guarded again after asynchronous setup. Go to, Your journey and Home delayed-audio checks and the full regression pass on clean fixed Media v1 `ab49787` (engine 6, unit 196, contract 32, Gita 4, browser suites and Media parity). Kit unchanged by W-0044; Claude re-review pending; no commit or push.
+
+## W-0045 · 2026-12-31 · Codex · S-25 Stage B Step 5
+Media-driven Home, Contents, links, experience loading and offline behavior implemented locally; full v1/v2 regression passes. Shared Kit bundle changed; Claude review and Media/Admin rechecks pending. Step 6 installed-PWA and S24 timing remain; no commit or push.
+
+## W-0046 · 2026-12-31 · Codex · S-25 Contents selector pills
+Product, Book and Experience now appear as wrapping pills with accessible labels; single choices have no dropdown. Focused Home/Contents and navigation checks pass on v1/v2 and Sukta file-mode on v2. Full regression not rerun at user request; no commit or push.
+
+## W-0047 · 2026-12-31 · Codex · S-25 saved-verse startup
+Restored validated remote configuration before background refresh and parallelized registry reads; local folders remain fresh. Full v1/v2 regressions pass; simulated 300 ms-request medians 2045/2064 ms (three runs each, desktop Chrome). Kit unchanged. S25-12–16 backlog recorded; Claude review pending; no commit or push.
+
+## W-0048 · 2026-12-31 · Codex · S-25 cached Media refresh
+Saved validated newer root configuration on background checks; compared all catalog book hashes, applied staged catalog/projection on reader exit, and kept verse navigation on the current snapshot (S25-13). Full v1/v2 regressions pass, including three new browser cases; 300 ms-delay cached opening medians 2055/2060 ms. Kit unchanged. Claude re-review requested; no commit, push or release.

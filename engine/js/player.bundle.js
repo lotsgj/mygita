@@ -218,12 +218,19 @@ function setDistribution(input) {
 
 // Source: js/i18n/en.js
 const EN_MESSAGES = {
+  'diksoochi.offlineUnavailable': 'This content is not available offline.',
+  'diksoochi.date': 'Date',
+  'common.cancel': 'Cancel',
+  'diksoochi.chooseBook': 'Choose a book', 'diksoochi.experienceUnavailable': 'This experience is unavailable.', 'diksoochi.bookUnavailable': 'This book is unavailable.', 'diksoochi.verseUnavailable': 'This verse is unavailable in the selected book.',
+  'diksoochi.notRecorded': 'Not recorded', 'diksoochi.product': 'Product', 'diksoochi.book': 'Book', 'diksoochi.experience': 'Experience', 'diksoochi.openVerse': 'Open verse', 'diksoochi.contentUnavailable': 'Verse text is unavailable.',
   'profile.create': 'Create your profile', 'profile.edit': 'Edit profile',
   'navigation.view': 'View',
+  'navigation.openExperience': 'Open {name} · start at the first verse', 'navigation.resumeExperience': 'Open {name} · continue at {sid}', 'navigation.updateRequired': 'Update app to use this experience',
+  'media.firstOffline': 'Connect to the internet to load MyGita content.', 'media.tryAgain': 'Try again',
   'navigation.contents': 'Contents',
   'profile.intro.create': 'Profiles keep each person’s language and experience separate on this device.',
   'profile.intro.edit': 'Keep this profile’s local preferences up to date.',
-  'profile.appLanguage': 'App language', 'profile.contentLanguage': 'Preferred Gita content language',
+  'profile.appLanguage': 'App language', 'profile.contentLanguage': 'Preferred content language',
   'profile.chooseLanguage': 'Choose your language', 'profile.name': 'Name', 'profile.dob': 'Date of birth',
   'profile.gender': 'Gender', 'profile.optional': '(optional)', 'profile.notSaid': 'Prefer not to say',
   'profile.female': 'Female', 'profile.male': 'Male', 'profile.nonbinary': 'Non-binary', 'profile.selfDescribed': 'Self-described',
@@ -253,7 +260,7 @@ const EN_MESSAGES = {
   'gitaSara.media': 'Illustration', 'gitaSara.previousMedia': 'Previous illustration', 'gitaSara.nextMedia': 'Next illustration', 'gitaSara.mediaUnavailable': 'Illustration unavailable',
   'gitaSara.questions': 'Contemplation questions', 'gitaSara.previousQuestion': 'Previous question', 'gitaSara.nextQuestion': 'Next question', 'gitaSara.showAllQuestions': 'Show all questions', 'gitaSara.showOneQuestion': 'Show one question',
   'gitaSara.showQuestions': 'Show contemplation questions', 'gitaSara.hideQuestions': 'Hide contemplation questions',
-  'diksoochi.title': 'Diksoochi', 'diksoochi.greeting': 'Namaste, {name}',
+  'diksoochi.title': 'Home', 'diksoochi.greeting': 'Namaste, {name}',
   'diksoochi.know': 'Know', 'diksoochi.able': 'Able', 'diksoochi.use': 'Use',
   'diksoochi.knowEmpty': 'Your map of the Gita will unfold here as you explore its chapters and spend time with its shlokas.',
   'diksoochi.knowSummary': 'You have explored {chapterText} and {shlokaText}.',
@@ -268,11 +275,11 @@ const EN_MESSAGES = {
   'diksoochi.resume': 'Resume Gita 700 · Shloka {sid}', 'diksoochi.begin': 'Begin with Gita 700', 'diksoochi.choose': 'Choose an experience',
   'diksoochi.resumeExperience': 'Resume {experience} · Shloka {sid}', 'diksoochi.beginExperience': 'Begin with {experience}', 'diksoochi.resumeLabel': 'Continue {experience}', 'diksoochi.beginLabel': 'Begin your journey', 'diksoochi.shlokaLabel': 'Shloka {sid}', 'diksoochi.continue': 'Continue',
   'common.about': 'About Gitaverse', 'common.install': 'Install Gitaverse', 'common.close': 'Close', 'common.back': '← Back',
-  'loading.title': 'Opening the Gita', 'loading.message': 'Preparing the verses…', 'error.title': 'Unable to open the player',
+  'loading.title': 'Opening the experience', 'loading.message': 'Preparing the verses…', 'error.title': 'Unable to open the player',
   'menu.collections': 'Collections', 'menu.chapters': 'Chapters', 'menu.goto': 'Go to shloka', 'menu.contentLanguage': 'Content language ({language})',
   'menu.fullscreen': 'Fullscreen', 'menu.exitFullscreen': 'Exit fullscreen',
   'menu.questionsOn': 'Questions (On)', 'menu.questionsOff': 'Questions (Off)',
-  'menu.home': 'Diksoochi / Home', 'menu.journey': 'Your journey', 'menu.help': 'Help', 'menu.open': 'Open menu', 'menu.close': 'Close menu',
+  'menu.home': 'Home', 'menu.journey': 'Your journey', 'menu.help': 'Help', 'menu.open': 'Open menu', 'menu.close': 'Close menu',
   'dialog.collections': 'Collections', 'dialog.contentLanguage': 'Choose content language', 'dialog.goto': 'Go to a shloka', 'dialog.chapters': 'Chapters', 'dialog.shortcuts': 'Keyboard shortcuts',
   'about.body': 'Gitaverse is a verse and chanting experience from Gita Jyoti—a simple space to listen to, study and remain close to the Bhagavad Gita.',
   'about.version': 'Version',
@@ -283,26 +290,33 @@ const EN_MESSAGES = {
   'audio.shortcut': 'P or Space',
   'audio.onlineError': 'Audio is currently unavailable.', 'audio.offlineError': 'This audio is not available offline yet.',
   'help.previous': 'Previous shloka', 'help.next': 'Next shloka', 'help.goto': 'Go to a shloka', 'help.collections': 'Open collections', 'help.chapters': 'Open chapters',
-  'help.language': 'Choose content language', 'help.home': 'Return to Diksoochi / Home', 'help.journey': 'Open Your journey', 'help.play': 'Play or pause audio', 'help.fullscreen': 'Enter or exit fullscreen',
+  'help.language': 'Choose content language', 'help.home': 'Return to Home', 'help.journey': 'Open Your journey', 'help.play': 'Play or pause audio', 'help.fullscreen': 'Enter or exit fullscreen',
   'help.help': 'Open this help', 'help.about': 'Open About Gitaverse', 'help.menu': 'Open or close menu', 'help.escape': 'Close a dialog or exit fullscreen',
   'help.questions': 'Show or hide Gita Sara questions',
-  'data.title': 'Unable to load the Gita collections', 'data.description': 'Gitaverse could not load its language and media collections automatically. Choose the local data/collections folder to continue.',
+  'data.title': 'Unable to load the content', 'data.description': 'MyGita could not load its content. Choose the local media folder to continue.',
   'data.choose': 'Choose collections folder', 'data.retry': 'Try automatic loading again', 'data.localNote': 'Selected files stay in this browser session and are not uploaded or modified.',
   'collections.title': 'Local collections', 'collections.message': 'Choose this repository’s data/collections folder to use Gitaverse locally.',
   'collections.load': 'Load collections', 'collections.readyTitle': 'Local collections ready', 'collections.readyMessage': 'Using: {name}', 'collections.change': 'Change collections', 'collections.changeFolder': 'Change folder', 'collections.reconnect': 'Continue with remembered media', 'collections.forget': 'Forget', 'collections.rememberedTitle': 'Remembered media', 'collections.rememberedMessage': 'Reconnect {name} to continue.', 'collections.permission': 'Permission to read the remembered media folder was not granted.', 'collections.invalid': 'The selected collections folder could not be loaded.',
   'goto.note': 'Enter a stable shloka ID, such as 6.B, 6.7, or 6.E.', 'goto.notFound': 'That shloka ID was not found.',
   'fullscreen.enter': 'Enter fullscreen', 'fullscreen.exit': 'Exit fullscreen',
-  'validation.name': 'Enter a profile name.', 'validation.dob': 'Enter a valid date of birth.', 'validation.appLanguage': 'Choose an app language.', 'validation.contentLanguage': 'Choose a preferred Gita content language.', 'validation.profileSave': 'The profile could not be saved.'
+  'validation.name': 'Enter a profile name.', 'validation.dob': 'Enter a valid date of birth.', 'validation.appLanguage': 'Choose an app language.', 'validation.contentLanguage': 'Choose a preferred content language.', 'validation.profileSave': 'The profile could not be saved.'
 };
 
 // Source: js/i18n/kn.js
 const KN_MESSAGES = {
+  'diksoochi.offlineUnavailable': 'ಈ ವಿಷಯ ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಲಭ್ಯವಿಲ್ಲ.',
+  'diksoochi.date': 'ದಿನಾಂಕ',
+  'common.cancel': 'ರದ್ದುಮಾಡಿ',
+  'diksoochi.chooseBook': 'ಪುಸ್ತಕವನ್ನು ಆಯ್ಕೆಮಾಡಿ', 'diksoochi.experienceUnavailable': 'ಈ ಅನುಭವ ಲಭ್ಯವಿಲ್ಲ.', 'diksoochi.bookUnavailable': 'ಈ ಪುಸ್ತಕ ಲಭ್ಯವಿಲ್ಲ.', 'diksoochi.verseUnavailable': 'ಆಯ್ದ ಪುಸ್ತಕದಲ್ಲಿ ಈ ಶ್ಲೋಕ ಲಭ್ಯವಿಲ್ಲ.',
+  'diksoochi.notRecorded': 'ದಾಖಲಿಸಿಲ್ಲ', 'diksoochi.product': 'ಉತ್ಪನ್ನ', 'diksoochi.book': 'ಪುಸ್ತಕ', 'diksoochi.experience': 'ಅನುಭವ', 'diksoochi.openVerse': 'ಶ್ಲೋಕ ತೆರೆಯಿರಿ', 'diksoochi.contentUnavailable': 'ಶ್ಲೋಕ ಪಠ್ಯ ಲಭ್ಯವಿಲ್ಲ.',
   'navigation.view': 'ವೀಕ್ಷಣೆ',
+  'navigation.openExperience': '{name} ತೆರೆಯಿರಿ · ಮೊದಲ ಶ್ಲೋಕದಿಂದ ಪ್ರಾರಂಭಿಸಿ', 'navigation.resumeExperience': '{name} ತೆರೆಯಿರಿ · {sid} ರಿಂದ ಮುಂದುವರಿಸಿ', 'navigation.updateRequired': 'ಈ ಅನುಭವಕ್ಕೆ ಆ್ಯಪ್ ನವೀಕರಿಸಿ',
+  'media.firstOffline': 'MyGita ವಿಷಯವನ್ನು ಲೋಡ್ ಮಾಡಲು ಇಂಟರ್ನೆಟ್‌ಗೆ ಸಂಪರ್ಕಿಸಿ.', 'media.tryAgain': 'ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ',
   'navigation.contents': 'ಪರಿವಿಡಿ',
   'profile.create': 'ನಿಮ್ಮ ಪ್ರೊಫೈಲ್ ರಚಿಸಿ', 'profile.edit': 'ಪ್ರೊಫೈಲ್ ಸಂಪಾದಿಸಿ',
   'profile.intro.create': 'ಈ ಸಾಧನದಲ್ಲಿ ಪ್ರತಿಯೊಬ್ಬರ ಭಾಷೆ ಮತ್ತು ಅನುಭವವನ್ನು ಪ್ರೊಫೈಲ್ ಪ್ರತ್ಯೇಕವಾಗಿ ಇಡುತ್ತದೆ.',
   'profile.intro.edit': 'ಈ ಪ್ರೊಫೈಲ್‌ನ ಸ್ಥಳೀಯ ಆದ್ಯತೆಗಳನ್ನು ನವೀಕರಿಸಿ.',
-  'profile.appLanguage': 'ಆ್ಯಪ್ ಭಾಷೆ', 'profile.contentLanguage': 'ಆದ್ಯತೆಯ ಗೀತಾ ವಿಷಯ ಭಾಷೆ',
+  'profile.appLanguage': 'ಆ್ಯಪ್ ಭಾಷೆ', 'profile.contentLanguage': 'ಆದ್ಯತೆಯ ವಿಷಯ ಭಾಷೆ',
   'profile.chooseLanguage': 'ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ', 'profile.name': 'ಹೆಸರು', 'profile.dob': 'ಜನ್ಮ ದಿನಾಂಕ',
   'profile.gender': 'ಲಿಂಗ', 'profile.optional': '(ಐಚ್ಛಿಕ)', 'profile.notSaid': 'ಹೇಳಲು ಬಯಸುವುದಿಲ್ಲ',
   'profile.female': 'ಮಹಿಳೆ', 'profile.male': 'ಪುರುಷ', 'profile.nonbinary': 'ದ್ವಿಲಿಂಗೇತರ', 'profile.selfDescribed': 'ಸ್ವಯಂ ವಿವರಣೆ',
@@ -332,7 +346,7 @@ const KN_MESSAGES = {
   'gitaSara.media': 'ಚಿತ್ರಣ', 'gitaSara.previousMedia': 'ಹಿಂದಿನ ಚಿತ್ರಣ', 'gitaSara.nextMedia': 'ಮುಂದಿನ ಚಿತ್ರಣ', 'gitaSara.mediaUnavailable': 'ಚಿತ್ರಣ ಲಭ್ಯವಿಲ್ಲ',
   'gitaSara.questions': 'ಚಿಂತನೆಯ ಪ್ರಶ್ನೆಗಳು', 'gitaSara.previousQuestion': 'ಹಿಂದಿನ ಪ್ರಶ್ನೆ', 'gitaSara.nextQuestion': 'ಮುಂದಿನ ಪ್ರಶ್ನೆ', 'gitaSara.showAllQuestions': 'ಎಲ್ಲ ಪ್ರಶ್ನೆಗಳನ್ನು ತೋರಿಸಿ', 'gitaSara.showOneQuestion': 'ಒಂದು ಪ್ರಶ್ನೆಯನ್ನು ತೋರಿಸಿ',
   'gitaSara.showQuestions': 'ಚಿಂತನೆಯ ಪ್ರಶ್ನೆಗಳನ್ನು ತೋರಿಸಿ', 'gitaSara.hideQuestions': 'ಚಿಂತನೆಯ ಪ್ರಶ್ನೆಗಳನ್ನು ಮರೆಮಾಡಿ',
-  'diksoochi.title': 'ದಿಕ್ಸೂಚಿ', 'diksoochi.greeting': 'ನಮಸ್ತೆ, {name}',
+  'diksoochi.title': 'ಮುಖಪುಟ', 'diksoochi.greeting': 'ನಮಸ್ತೆ, {name}',
   'diksoochi.know': 'ತಿಳಿದಿದೆ', 'diksoochi.able': 'ಸಾಧ್ಯವಾಗಿದೆ', 'diksoochi.use': 'ಬಳಸಬಲ್ಲೆ',
   'diksoochi.knowEmpty': 'ಅಧ್ಯಾಯಗಳನ್ನು ಅನ್ವೇಷಿಸಿ ಶ್ಲೋಕಗಳೊಂದಿಗೆ ಸಮಯ ಕಳೆದಂತೆ ನಿಮ್ಮ ಗೀತೆಯ ನಕ್ಷೆ ಇಲ್ಲಿ ತೆರೆದುಕೊಳ್ಳುತ್ತದೆ.',
   'diksoochi.knowSummary': 'ನೀವು {chapterText} ಮತ್ತು {shlokaText} ಅನ್ವೇಷಿಸಿದ್ದೀರಿ.',
@@ -347,11 +361,11 @@ const KN_MESSAGES = {
   'diksoochi.resume': 'ಗೀತಾ 700 ಮುಂದುವರಿಸಿ · ಶ್ಲೋಕ {sid}', 'diksoochi.begin': 'ಗೀತಾ 700ರಿಂದ ಆರಂಭಿಸಿ', 'diksoochi.choose': 'ಅನುಭವವನ್ನು ಆಯ್ಕೆಮಾಡಿ',
   'diksoochi.resumeExperience': '{experience} ಮುಂದುವರಿಸಿ · ಶ್ಲೋಕ {sid}', 'diksoochi.beginExperience': '{experience} ಆರಂಭಿಸಿ', 'diksoochi.resumeLabel': '{experience} ಮುಂದುವರಿಸಿ', 'diksoochi.beginLabel': 'ನಿಮ್ಮ ಪಯಣ ಆರಂಭಿಸಿ', 'diksoochi.shlokaLabel': 'ಶ್ಲೋಕ {sid}', 'diksoochi.continue': 'ಮುಂದುವರಿಸಿ',
   'common.about': 'Gitaverse ಕುರಿತು', 'common.install': 'Gitaverse ಸ್ಥಾಪಿಸಿ', 'common.close': 'ಮುಚ್ಚಿ', 'common.back': '← ಹಿಂದೆ',
-  'loading.title': 'ಗೀತೆಯನ್ನು ತೆರೆಯಲಾಗುತ್ತಿದೆ', 'loading.message': 'ಶ್ಲೋಕಗಳನ್ನು ಸಿದ್ಧಪಡಿಸಲಾಗುತ್ತಿದೆ…', 'error.title': 'ಪ್ಲೇಯರ್ ತೆರೆಯಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ',
+  'loading.title': 'ಅನುಭವವನ್ನು ತೆರೆಯಲಾಗುತ್ತಿದೆ', 'loading.message': 'ಶ್ಲೋಕಗಳನ್ನು ಸಿದ್ಧಪಡಿಸಲಾಗುತ್ತಿದೆ…', 'error.title': 'ಪ್ಲೇಯರ್ ತೆರೆಯಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ',
   'menu.collections': 'ಸಂಗ್ರಹಗಳು', 'menu.chapters': 'ಅಧ್ಯಾಯಗಳು', 'menu.goto': 'ಶ್ಲೋಕಕ್ಕೆ ಹೋಗಿ', 'menu.contentLanguage': 'ವಿಷಯ ಭಾಷೆ ({language})',
   'menu.fullscreen': 'ಪೂರ್ಣ ಪರದೆ', 'menu.exitFullscreen': 'ಪೂರ್ಣ ಪರದೆಯಿಂದ ಹೊರಗೆ',
   'menu.questionsOn': 'ಪ್ರಶ್ನೆಗಳು (ಆನ್)', 'menu.questionsOff': 'ಪ್ರಶ್ನೆಗಳು (ಆಫ್)',
-  'menu.home': 'ದಿಕ್ಸೂಚಿ / ಮುಖಪುಟ', 'menu.journey': 'ನಿಮ್ಮ ಪಯಣ', 'menu.help': 'ಸಹಾಯ', 'menu.open': 'ಮೆನು ತೆರೆಯಿರಿ', 'menu.close': 'ಮೆನು ಮುಚ್ಚಿ',
+  'menu.home': 'ಮುಖಪುಟ', 'menu.journey': 'ನಿಮ್ಮ ಪಯಣ', 'menu.help': 'ಸಹಾಯ', 'menu.open': 'ಮೆನು ತೆರೆಯಿರಿ', 'menu.close': 'ಮೆನು ಮುಚ್ಚಿ',
   'dialog.collections': 'ಸಂಗ್ರಹಗಳು', 'dialog.contentLanguage': 'ವಿಷಯ ಭಾಷೆ ಆಯ್ಕೆಮಾಡಿ', 'dialog.goto': 'ಶ್ಲೋಕಕ್ಕೆ ಹೋಗಿ', 'dialog.chapters': 'ಅಧ್ಯಾಯಗಳು', 'dialog.shortcuts': 'ಕೀಬೋರ್ಡ್ ಶಾರ್ಟ್‌ಕಟ್‌ಗಳು',
   'about.body': 'Gitaverse ಗೀತಾಜ್ಯೋತಿಯ ಶ್ಲೋಕ ಮತ್ತು ಪಠಣ ಅನುಭವ—ಭಗವದ್ಗೀತೆಯನ್ನು ಆಲಿಸಲು, ಅಧ್ಯಯನ ಮಾಡಲು ಮತ್ತು ಅದರ ಸಮೀಪದಲ್ಲಿರಲು ಸರಳ ಸ್ಥಳ.',
   'about.version': 'ಆವೃತ್ತಿ',
@@ -362,16 +376,16 @@ const KN_MESSAGES = {
   'audio.shortcut': 'P ಅಥವಾ Space',
   'audio.onlineError': 'ಆಡಿಯೊ ಈಗ ಲಭ್ಯವಿಲ್ಲ.', 'audio.offlineError': 'ಈ ಆಡಿಯೊ ಇನ್ನೂ ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಲಭ್ಯವಿಲ್ಲ.',
   'help.previous': 'ಹಿಂದಿನ ಶ್ಲೋಕ', 'help.next': 'ಮುಂದಿನ ಶ್ಲೋಕ', 'help.goto': 'ಶ್ಲೋಕಕ್ಕೆ ಹೋಗಿ', 'help.collections': 'ಸಂಗ್ರಹಗಳನ್ನು ತೆರೆಯಿರಿ', 'help.chapters': 'ಅಧ್ಯಾಯಗಳನ್ನು ತೆರೆಯಿರಿ',
-  'help.language': 'ವಿಷಯ ಭಾಷೆ ಆಯ್ಕೆಮಾಡಿ', 'help.home': 'ದಿಕ್ಸೂಚಿ / ಮುಖಪುಟಕ್ಕೆ ಹಿಂತಿರುಗಿ', 'help.journey': 'ನಿಮ್ಮ ಪಯಣವನ್ನು ತೆರೆಯಿರಿ', 'help.play': 'ಆಡಿಯೊ ಪ್ಲೇ ಅಥವಾ ವಿರಾಮ', 'help.fullscreen': 'ಪೂರ್ಣ ಪರದೆಗೆ ಹೋಗಿ ಅಥವಾ ಹೊರಬನ್ನಿ',
+  'help.language': 'ವಿಷಯ ಭಾಷೆ ಆಯ್ಕೆಮಾಡಿ', 'help.home': 'ಮುಖಪುಟಕ್ಕೆ ಹಿಂತಿರುಗಿ', 'help.journey': 'ನಿಮ್ಮ ಪಯಣವನ್ನು ತೆರೆಯಿರಿ', 'help.play': 'ಆಡಿಯೊ ಪ್ಲೇ ಅಥವಾ ವಿರಾಮ', 'help.fullscreen': 'ಪೂರ್ಣ ಪರದೆಗೆ ಹೋಗಿ ಅಥವಾ ಹೊರಬನ್ನಿ',
   'help.help': 'ಈ ಸಹಾಯ ತೆರೆಯಿರಿ', 'help.about': 'Gitaverse ಕುರಿತು ತೆರೆಯಿರಿ', 'help.menu': 'ಮೆನು ತೆರೆಯಿರಿ ಅಥವಾ ಮುಚ್ಚಿ', 'help.escape': 'ಸಂವಾದ ಮುಚ್ಚಿ ಅಥವಾ ಪೂರ್ಣ ಪರದೆಯಿಂದ ಹೊರಬನ್ನಿ',
   'help.questions': 'ಗೀತಾ ಸಾರ ಪ್ರಶ್ನೆಗಳನ್ನು ತೋರಿಸಿ ಅಥವಾ ಮರೆಮಾಡಿ',
-  'data.title': 'ಗೀತಾ ಸಂಗ್ರಹಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ', 'data.description': 'Gitaverse ಭಾಷೆ ಮತ್ತು ಮಾಧ್ಯಮ ಸಂಗ್ರಹಗಳನ್ನು ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಲೋಡ್ ಮಾಡಲಾಗಲಿಲ್ಲ. ಮುಂದುವರಿಸಲು ಸ್ಥಳೀಯ data/collections ಫೋಲ್ಡರ್ ಆಯ್ಕೆಮಾಡಿ.',
+  'data.title': 'ವಿಷಯವನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ', 'data.description': 'MyGita ವಿಷಯವನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಮುಂದುವರಿಸಲು ಸ್ಥಳೀಯ media ಫೋಲ್ಡರ್ ಆಯ್ಕೆಮಾಡಿ.',
   'data.choose': 'ಸಂಗ್ರಹಗಳ ಫೋಲ್ಡರ್ ಆಯ್ಕೆಮಾಡಿ', 'data.retry': 'ಸ್ವಯಂಚಾಲಿತ ಲೋಡ್ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ', 'data.localNote': 'ಆಯ್ಕೆಮಾಡಿದ ಫೈಲ್‌ಗಳು ಈ ಬ್ರೌಸರ್ ಅವಧಿಯಲ್ಲೇ ಇರುತ್ತವೆ; ಅಪ್‌ಲೋಡ್ ಅಥವಾ ಬದಲಾವಣೆ ಆಗುವುದಿಲ್ಲ.',
   'collections.title': 'ಸ್ಥಳೀಯ ಸಂಗ್ರಹಗಳು', 'collections.message': 'Gitaverse ಅನ್ನು ಸ್ಥಳೀಯವಾಗಿ ಬಳಸಲು ಈ ರೆಪೊಸಿಟರಿಯ data/collections ಫೋಲ್ಡರ್ ಆಯ್ಕೆಮಾಡಿ.',
   'collections.load': 'ಸಂಗ್ರಹಗಳನ್ನು ಲೋಡ್ ಮಾಡಿ', 'collections.readyTitle': 'ಸ್ಥಳೀಯ ಸಂಗ್ರಹಗಳು ಸಿದ್ಧವಾಗಿವೆ', 'collections.readyMessage': 'ಬಳಸಲಾಗುತ್ತಿದೆ: {name}', 'collections.change': 'ಸಂಗ್ರಹಗಳನ್ನು ಬದಲಿಸಿ', 'collections.changeFolder': 'ಫೋಲ್ಡರ್ ಬದಲಿಸಿ', 'collections.reconnect': 'ನೆನಪಿಟ್ಟ ಮಾಧ್ಯಮದೊಂದಿಗೆ ಮುಂದುವರಿಸಿ', 'collections.forget': 'ಮರೆತುಬಿಡಿ', 'collections.rememberedTitle': 'ನೆನಪಿಟ್ಟ ಮಾಧ್ಯಮ', 'collections.rememberedMessage': 'ಮುಂದುವರಿಸಲು {name} ಅನ್ನು ಮರುಸಂಪರ್ಕಿಸಿ.', 'collections.permission': 'ನೆನಪಿಟ್ಟ ಮಾಧ್ಯಮ ಫೋಲ್ಡರ್ ಓದಲು ಅನುಮತಿ ನೀಡಲಾಗಿಲ್ಲ.', 'collections.invalid': 'ಆಯ್ಕೆಮಾಡಿದ ಸಂಗ್ರಹಗಳ ಫೋಲ್ಡರ್ ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
   'goto.note': '6.B, 6.7 ಅಥವಾ 6.E ನಂತಹ ಸ್ಥಿರ ಶ್ಲೋಕ ID ನಮೂದಿಸಿ.', 'goto.notFound': 'ಆ ಶ್ಲೋಕ ID ಕಂಡುಬಂದಿಲ್ಲ.',
   'fullscreen.enter': 'ಪೂರ್ಣ ಪರದೆಗೆ ಹೋಗಿ', 'fullscreen.exit': 'ಪೂರ್ಣ ಪರದೆಯಿಂದ ಹೊರಬನ್ನಿ',
-  'validation.name': 'ಪ್ರೊಫೈಲ್ ಹೆಸರನ್ನು ನಮೂದಿಸಿ.', 'validation.dob': 'ಮಾನ್ಯ ಜನ್ಮ ದಿನಾಂಕವನ್ನು ನಮೂದಿಸಿ.', 'validation.appLanguage': 'ಆ್ಯಪ್ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ.', 'validation.contentLanguage': 'ಆದ್ಯತೆಯ ಗೀತಾ ವಿಷಯ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ.', 'validation.profileSave': 'ಪ್ರೊಫೈಲ್ ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.'
+  'validation.name': 'ಪ್ರೊಫೈಲ್ ಹೆಸರನ್ನು ನಮೂದಿಸಿ.', 'validation.dob': 'ಮಾನ್ಯ ಜನ್ಮ ದಿನಾಂಕವನ್ನು ನಮೂದಿಸಿ.', 'validation.appLanguage': 'ಆ್ಯಪ್ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ.', 'validation.contentLanguage': 'ಆದ್ಯತೆಯ ವಿಷಯ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ.', 'validation.profileSave': 'ಪ್ರೊಫೈಲ್ ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.'
 };
 
 // Source: js/i18n/i18n.js
@@ -505,6 +519,84 @@ class VersionHistoryStore {
     await this.open();
     return versionHistoryRequestResult(this.database.transaction(STORE, 'readonly').objectStore(STORE).getAll());
   }
+}
+
+// Source: js/stage-b-history.js
+// Stage A compatibility is only for opening locations, never attributing history.
+const GITA_EXPERIENCES = new Set(['gita-700', 'gita-yoga', 'gita-sara', 'gita-chant']);
+
+function legacyExperienceLocation(experience) {
+  if (GITA_EXPERIENCES.has(experience)) return { product: 'bhagavad-gita', book: 'bhagavad-gita' };
+  if (experience === 'sukta-chant') return { product: 'sukta', book: null };
+  return null;
+}
+
+function parsedTime(value) {
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? time : -Infinity;
+}
+
+// Positive means B wins, including equal and missing timestamps.
+function compareResumeTimes(a, b) {
+  return parsedTime(b) >= parsedTime(a) ? 1 : -1;
+}
+
+function chooseContinue(record) {
+  const a = record?.lastExperience || (record?.view === 'experience' ? record : null);
+  const b = record?.s25b?.last;
+  if (!a && !b) return null;
+  if (b && (!a || compareResumeTimes(a.savedAt, b.savedAt) > 0)) return { ...b, source: 'b' };
+  const mapped = legacyExperienceLocation(a.experience);
+  const product = mapped?.product;
+  const perExperience = (product && record?.products?.[product]?.experiences?.[a.experience]) || record?.experiences?.[a.experience];
+  const root = record?.view === 'experience' && record.experience === a.experience ? record : null;
+  const sid = perExperience?.sid || root?.sid || a.sid;
+  return { ...a, sid, ...(mapped || { product: null, book: null }), source: 'a' };
+}
+
+function nextResumeTimestamp(now, legacySavedAt) {
+  const current = parsedTime(now);
+  const legacy = parsedTime(legacySavedAt);
+  const timestamp = Math.max(Number.isFinite(current) ? current : Date.now(), Number.isFinite(legacy) ? legacy + 1 : -Infinity);
+  return new Date(timestamp).toISOString();
+}
+
+const encodeStageBKey = (value) => encodeURIComponent(String(value));
+function engagementPrefix(pid) {
+  const typed = `${typeof pid === 'number' ? 'n' : 's'}~${encodeStageBKey(pid)}`;
+  return `s25b:eng:${typed}:`;
+}
+function engagementKey(pid, product, book, experience, sid) {
+  return engagementPrefix(pid) + [product, book, experience, sid].map(encodeStageBKey).join(':');
+}
+function historyRowIsOrphan(row, profile) {
+  if (!profile) return true;
+  return Boolean(row?.profileCreatedAt && profile.createdAt && row.profileCreatedAt !== profile.createdAt);
+}
+
+function chooseLastView(record) {
+  const a = record?.view;
+  const b = record?.s25b?.lastView;
+  if (b && (!a || compareResumeTimes(record.savedAt, b.savedAt) > 0)) return b.value;
+  return a || 'home';
+}
+
+function compareHistoryRows(left, right) {
+  const a = parsedTime(left.lastMeaningfulAt); const b = parsedTime(right.lastMeaningfulAt);
+  if (a !== b) return a > b ? -1 : 1;
+  return String(left.sid || '').localeCompare(String(right.sid || '')) || String(left.key || '').localeCompare(String(right.key || ''));
+}
+
+function chooseExperiencePosition(record, product, book, experience) {
+  if (!record || !experience) return null;
+  const b = book && product ? record.s25b?.positions?.[product]?.[book]?.[experience] : null;
+  const root = record.view === 'experience' && record.experience === experience && record.sid ? record : null;
+  const mapped = legacyExperienceLocation(experience);
+  const legacyMatches = mapped && (product === mapped.product || (product === 'gitaverse' && mapped.product === 'bhagavad-gita')) && (!book || mapped.book === book);
+  const a = legacyMatches ? (record.products?.[product]?.experiences?.[experience] || record.experiences?.[experience] || root) : null;
+  if (experience === 'sukta-chant') return b ? { product, book, experience, ...b } : null;
+  if (b && (!a || compareResumeTimes(a.savedAt, b.savedAt) > 0)) return { product, book, experience, ...b };
+  return a?.sid ? { product: product || a.product, experience, sid: a.sid, language: a.language, savedAt: a.savedAt } : null;
 }
 
 // Source: js/profile-store.js
@@ -708,6 +800,10 @@ class ProfileStore {
       cursor.continue();
     };
     transaction.objectStore(RESUME_STORE).delete(key);
+    const stageBStore = transaction.objectStore(DIKSOOCHI_ENGAGEMENT_STORE);
+    const stageBPrefix = engagementPrefix(key);
+    const stageBCursor = stageBStore.openKeyCursor(IDBKeyRange.bound(stageBPrefix, stageBPrefix + '\uffff'));
+    stageBCursor.onsuccess = () => { const cursor = stageBCursor.result; if (!cursor) return; stageBStore.delete(cursor.primaryKey); cursor.continue(); };
     const engagement = transaction.objectStore(DIKSOOCHI_ENGAGEMENT_STORE).index('pid');
     const engagementCursor = engagement.openKeyCursor(IDBKeyRange.only(key));
     engagementCursor.onsuccess = () => {
@@ -727,23 +823,8 @@ class ProfileStore {
     return (await requestResult(transaction.objectStore(RESUME_STORE).get(key))) || null;
   }
 
-  async getExperienceResume(pid, experience, product = '') {
-    const record = await this.getResume(pid);
-    const experienceId = String(experience || '');
-    if (!record || !experienceId) return null;
-    const productId = String(product || '');
-    const saved = (productId && record.products?.[productId]?.experiences?.[experienceId]) || record.experiences?.[experienceId];
-    if (saved?.sid) return { product: productId || saved.product, experience: experienceId, ...saved };
-    // Records created before per-experience resume points are still usable.
-    if (record.view === 'experience' && record.experience === experienceId && record.sid) {
-      return {
-        experience: experienceId,
-        sid: record.sid,
-        language: record.language,
-        savedAt: record.savedAt
-      };
-    }
-    return null;
+  async getExperienceResume(pid, experience, product = '', book = '') {
+    return chooseExperiencePosition(await this.getResume(pid), String(product || ''), String(book || ''), String(experience || ''));
   }
 
   async saveResume(resume) {
@@ -805,6 +886,100 @@ class ProfileStore {
     store.put(record);
     await transactionDone(transaction);
     return record;
+  }
+
+  async saveStageBResume(resume) {
+    await this.open();
+    const pid = profileKey(resume.pid);
+    if (pid == null) throw new Error('A resume point requires a profile ID.');
+    const transaction = this.database.transaction([PROFILE_STORE, RESUME_STORE], 'readwrite');
+    const profile = await requestResult(transaction.objectStore(PROFILE_STORE).get(pid));
+    if (!profile || profile.createdAt !== resume.profileCreatedAt) {
+      transaction.abort(); throw new Error('The profile has changed on this device.');
+    }
+    const store = transaction.objectStore(RESUME_STORE);
+    const record = (await requestResult(store.get(pid))) || { pid };
+    const previous = record.s25b || {};
+    const savedAt = nextResumeTimestamp(resume.savedAt, [record.savedAt, record.lastExperience?.savedAt].filter(Boolean).sort().at(-1));
+    const s25b = { ...previous, lastView: { value: resume.view === 'experience' ? 'experience' : 'home', savedAt } };
+    if (resume.view === 'experience') {
+      const { product, book, experience, sid } = resume;
+      if (!product || !book || !experience || !sid) { transaction.abort(); throw new Error('A resume point requires product, book, experience and SID.'); }
+      const position = { product, book, experience, sid, language: resume.language || 'en', savedAt };
+      const positions = structuredClone(previous.positions || {});
+      positions[product] ||= {}; positions[product][book] ||= {}; positions[product][book][experience] = { sid, language: position.language, savedAt };
+      const selected = structuredClone(previous.selected || {});
+      const selection = selected[product] || { experiences: {} };
+      selection.book = book; selection.experiences = { ...(selection.experiences || {}), [book]: experience }; selected[product] = selection;
+      s25b.last = position; s25b.positions = positions; s25b.selected = selected;
+    }
+    record.s25b = s25b; store.put(record); await transactionDone(transaction); return record;
+  }
+
+  async recordStageBEngagement(input) {
+    await this.open();
+    const pid = profileKey(input.pid);
+    if (pid == null || !input.product || !input.book || !input.experience || !input.sid || !input.chapter) return;
+    const transaction = this.database.transaction([PROFILE_STORE, DIKSOOCHI_ENGAGEMENT_STORE], 'readwrite');
+    const profile = await requestResult(transaction.objectStore(PROFILE_STORE).get(pid));
+    if (!profile || profile.createdAt !== input.profileCreatedAt) { transaction.abort(); throw new Error('The profile has changed on this device.'); }
+    const store = transaction.objectStore(DIKSOOCHI_ENGAGEMENT_STORE);
+    const key = engagementKey(pid, input.product, input.book, input.experience, input.sid);
+    const previous = await requestResult(store.get(key));
+    const existing = previous && !historyRowIsOrphan(previous, profile) ? previous : null;
+    const row = {
+      ...(existing || {}), key, profileId: pid, profileCreatedAt: profile.createdAt,
+      productId: input.product, bookId: input.book, experienceId: input.experience,
+      sid: input.sid, chapter: input.chapter,
+      firstMeaningfulAt: existing?.firstMeaningfulAt || input.occurredAt,
+      lastMeaningfulAt: input.occurredAt,
+      meaningfulVisitCount: (existing?.meaningfulVisitCount || 0) + (input.seconds === 10 ? 1 : 0),
+      maxEngagementSeconds: Math.max(existing?.maxEngagementSeconds || 0, input.seconds)
+    };
+    store.put(row); await transactionDone(transaction); return row;
+  }
+
+  async getStageBHistory(pid) {
+    await this.open();
+    const key = profileKey(pid); if (key == null) return [];
+    const transaction = this.database.transaction([PROFILE_STORE, DIKSOOCHI_ENGAGEMENT_STORE], 'readonly');
+    const profile = await requestResult(transaction.objectStore(PROFILE_STORE).get(key));
+    if (!profile) return [];
+    const store = transaction.objectStore(DIKSOOCHI_ENGAGEMENT_STORE);
+    const prefix = engagementPrefix(key);
+    const [oldRows, newRows] = await Promise.all([
+      requestResult(store.index('pid').getAll(key)),
+      requestResult(store.getAll(IDBKeyRange.bound(prefix, prefix + '\uffff')))
+    ]);
+    return [...oldRows.map((row) => ({ ...row, legacy: true })), ...newRows.filter((row) => !historyRowIsOrphan(row, profile))]
+      .filter((row) => row.meaningfulVisitCount > 0 || row.maxEngagementSeconds >= 10)
+      .map((row) => ({ ...row, count: Number(row.meaningfulVisitCount || (row.maxEngagementSeconds >= 10 ? 1 : 0)) }))
+      .sort(compareHistoryRows);
+  }
+
+  async getStageBSummary(pid, productId) {
+    const rows = await this.getStageBHistory(pid);
+    const selected = rows.filter((row) => !row.legacy && row.productId === productId);
+    return {
+      hasRows: rows.length > 0,
+      chapters: new Set(selected.map((row) => JSON.stringify([row.bookId, row.chapter]))).size,
+      shlokas: new Set(selected.map((row) => JSON.stringify([row.bookId, row.sid]))).size
+    };
+  }
+
+  async cleanupStageBHistory() {
+    await this.open();
+    const transaction = this.database.transaction([PROFILE_STORE, DIKSOOCHI_ENGAGEMENT_STORE], 'readwrite');
+    const profiles = transaction.objectStore(PROFILE_STORE);
+    const store = transaction.objectStore(DIKSOOCHI_ENGAGEMENT_STORE);
+    const prefix = 's25b:eng:'; let deleted = 0;
+    const request = store.openCursor(IDBKeyRange.bound(prefix, prefix + '\uffff'));
+    request.onsuccess = () => {
+      const cursor = request.result; if (!cursor) return;
+      const profileRequest = profiles.get(cursor.value.profileId);
+      profileRequest.onsuccess = () => { if (historyRowIsOrphan(cursor.value, profileRequest.result)) { cursor.delete(); deleted++; } cursor.continue(); };
+    };
+    await transactionDone(transaction); return deleted;
   }
 
   async defaultPid() {
@@ -1705,9 +1880,11 @@ function analyticsPage(event) {
 
 // Source: js/events/resume-adapter.js
 class ResumeAdapter {
-  constructor({ store }) {
+  constructor({ store, profileProvider = null, locationProvider = null }) {
     this.id = 'resume';
     this.store = store;
+    this.profileProvider = profileProvider;
+    this.locationProvider = locationProvider;
   }
 
   accepts(event) {
@@ -1717,9 +1894,15 @@ class ResumeAdapter {
   handle(event) {
     const base = {
       pid: event.profileId,
-      language: event.context.language === 'kn' ? 'kn' : 'en',
+      language: String(event.context.language || 'en'),
       savedAt: event.occurredAt
     };
+    if (this.profileProvider && this.locationProvider) {
+      const profile = this.profileProvider();
+      const location = this.locationProvider();
+      if (!profile || profile.pid !== event.profileId) return;
+      return this.store.saveStageBResume({ ...base, ...location, profileCreatedAt: profile.createdAt, view: event.event === 'home_opened' ? 'home' : 'experience', experience: event.context.experience, sid: event.context.sid });
+    }
     if (event.context.product) base.product = event.context.product;
     if (event.event === 'home_opened') {
       return this.store.saveResume({ ...base, view: 'home' });
@@ -1735,9 +1918,11 @@ class ResumeAdapter {
 
 // Source: js/events/diksoochi-adapter.js
 class DiksoochiAdapter {
-  constructor({ store }) {
+  constructor({ store, profileProvider = null, locationProvider = null }) {
     this.id = 'diksoochi';
     this.store = store;
+    this.profileProvider = profileProvider;
+    this.locationProvider = locationProvider;
   }
 
   accepts(event) {
@@ -1746,7 +1931,11 @@ class DiksoochiAdapter {
 
   handle(event) {
     const seconds = Number(event.event.match(/(10|30|60)/)?.[1]);
-    return this.store.recordDiksoochiEngagement({
+    const profile = this.profileProvider?.();
+    if (this.profileProvider && (!profile || profile.pid !== event.profileId)) return;
+    const method = this.profileProvider && this.locationProvider ? 'recordStageBEngagement' : 'recordDiksoochiEngagement';
+    return this.store[method]({
+      ...(profile ? { profileCreatedAt: profile.createdAt, ...this.locationProvider() } : {}),
       pid: event.profileId,
       experience: event.context.experience,
       sid: event.context.sid,
@@ -1914,7 +2103,7 @@ class SentryAdapter {
 
 // Source: js/content-kit-v4-version.js
 // Human-approved major; generated minor identifies this reviewed contract revision.
-const CONTENT_KIT_V4_VERSION = '4.20261230-083632';
+const CONTENT_KIT_V4_VERSION = '4.20261230-175637';
 
 // Source: js/pwa.js
 const UPDATE_CHECK_INTERVAL_MS = 60_000;
@@ -2517,8 +2706,7 @@ async function stageProductConfigurationSnapshot(catalog, readText, validate) {
       for (const nested of Object.values(value)) visit(nested);
     };
     visit(catalog.product_config);
-    const files = new Map();
-    for (const reference of references) {
+    const loaded = await Promise.all(references.map(async (reference) => {
       const path = safeMediaPath(reference.path);
       if (!/^[a-f0-9]{64}$/.test(String(reference.hash || ''))) throw new Error(`Invalid product configuration hash for ${path}.`);
       const text = await readText(path, reference.hash);
@@ -2526,6 +2714,10 @@ async function stageProductConfigurationSnapshot(catalog, readText, validate) {
       const bytes = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
       const hash = Array.from(new Uint8Array(bytes), (value) => value.toString(16).padStart(2, '0')).join('');
       if (hash !== reference.hash) throw Object.assign(new Error(`Product configuration hash mismatch for ${path}.`), { code: 'hash_mismatch', path });
+      return [path, text];
+    }));
+    const files = new Map();
+    for (const [path, text] of loaded) {
       if (files.has(path) && files.get(path) !== text) throw new Error(`Conflicting product configuration references for ${path}.`);
       files.set(path, text);
     }
@@ -2559,6 +2751,12 @@ class RemoteMediaSource {
   }
   get label() { return this.rootUrl; }
   get needsRefresh() { return false; }
+  restoreProductConfiguration(snapshot) {
+    if (this.catalog) return false;
+    this.catalog = normalizeMediaCatalog(snapshot.catalog, { catalogRoot: this.rootUrl });
+    this.productConfiguration = snapshot;
+    return true;
+  }
   catalogUrl() {
     const url = new URL(this.catalogPath, this.rootUrl);
     url.searchParams.set('mgc', '1');
@@ -2618,7 +2816,7 @@ class RemoteMediaSource {
     if (!this.catalog) return { changed: false, books: [] };
     this.pendingUpdate = null;
     const fresh = normalizeMediaCatalog(parseJson(await this.fetchText(this.catalogUrl(), this.catalogPath, { cache: 'no-store' }), this.catalogPath), { catalogRoot: this.rootUrl });
-    const changedIds = bookIds.filter((id) => fresh.books.find((entry) => entry.book_id === id)?.manifest_hash !== this.catalog.books.find((entry) => entry.book_id === id)?.manifest_hash);
+    const changedIds = [...new Set([...fresh.books, ...this.catalog.books].map((entry) => entry.book_id))].filter((id) => fresh.books.find((entry) => entry.book_id === id)?.manifest_hash !== this.catalog.books.find((entry) => entry.book_id === id)?.manifest_hash);
     const productConfigurationChanged = JSON.stringify(fresh.product_config || null) !== JSON.stringify(this.catalog.product_config || null);
     if (!changedIds.length && !productConfigurationChanged) return { changed: false, books: [] };
     let productConfiguration = this.productConfiguration; let diagnostic = null;
@@ -2629,8 +2827,9 @@ class RemoteMediaSource {
     this.productConfigurationDiagnostic = diagnostic;
     if (diagnostic && !changedIds.length) return { changed: false, books: [], diagnostics: [diagnostic] };
     const pendingBooks = new Map();
-    for (const id of changedIds) {
+    for (const id of changedIds.filter((id) => bookIds.includes(id))) {
       const entry = fresh.books.find((candidate) => candidate.book_id === id);
+      if (!entry) continue;
       const manifestUrl = resolveRemoteMediaUrl(fresh, entry.manifest, entry.manifest_hash);
       const manifestText = await this.fetchText(manifestUrl, entry.manifest, { cache: 'default' });
       const manifest = validateBookManifest(parseJson(manifestText, entry.manifest), id);
@@ -2642,7 +2841,8 @@ class RemoteMediaSource {
       pendingBooks.set(id, { manifest, manifestText, manifestHash: entry.manifest_hash });
     }
     const stagedCatalog = diagnostic ? { ...fresh, product_config: this.catalog.product_config } : fresh;
-    this.pendingUpdate = { catalog: stagedCatalog, books: pendingBooks, productConfiguration };
+    if (productConfiguration) productConfiguration = { ...productConfiguration, catalog: stagedCatalog };
+    this.pendingUpdate = { catalog: stagedCatalog, books: pendingBooks, changedIds, productConfiguration };
     if (diagnostic) return { changed: true, books: changedIds, diagnostics: [diagnostic] };
     return productConfigurationChanged ? { changed: true, books: changedIds, productConfigurationChanged: true } : { changed: true, books: changedIds };
   }
@@ -2650,6 +2850,7 @@ class RemoteMediaSource {
     if (!this.pendingUpdate) return false;
     this.catalog = this.pendingUpdate.catalog;
     this.productConfiguration = this.pendingUpdate.productConfiguration;
+    for (const id of this.pendingUpdate.changedIds || []) { this.books.delete(id); this.manifestTexts.delete(id); }
     for (const [id, entry] of this.pendingUpdate.books) { this.books.set(id, entry.manifest); this.manifestTexts.set(id, entry.manifestText); }
     this.fileHashes.clear();
     for (const [id, manifest] of this.books) {
@@ -3616,8 +3817,8 @@ async function loadCollectionExperience(experienceId, { version = '', collection
   const contemplationCompositionUrl = optionalCatalogEntry(experienceCatalog, 'contemplations');
   const mediaCompositionUrl = optionalCatalogEntry(experienceCatalog, 'media');
   const collectionResources = experience.collectionResources?.[activeCollection] || {};
-  const audioCompositionUrl = collectionResources.audio || catalogEntry(experienceCatalog, 'audio', experienceId);
-  const imageCompositionUrl = collectionResources.images || catalogEntry(experienceCatalog, 'images', experienceId);
+  const audioCompositionUrl = collectionResources.audio || optionalCatalogEntry(experienceCatalog, 'audio');
+  const imageCompositionUrl = collectionResources.images || optionalCatalogEntry(experienceCatalog, 'images');
   const [sa, en, kn, sequence, audioComposition, imageComposition, deckComposition, illustrationComposition, contemplationComposition, mediaComposition] = await Promise.all([
     fetchTable(languageFile(verseCatalog, 'sa'), MASTER_HEADERS.sa, version),
     fetchTable(languageFile(verseCatalog, 'en'), MASTER_HEADERS.en, version),
@@ -3678,7 +3879,7 @@ async function readCollectionTextFromFiles(fileList, url) {
   return file.text();
 }
 
-async function loadCollectionExperienceWithReader(experienceId, { text, resolveMediaUrl, onLanguageFile = () => {}, collectionId = '', manifest = null, tableCache = new Map(), onCoreReady = null }) {
+async function loadCollectionExperienceWithReader(experienceId, { text, resolveMediaUrl, onLanguageFile = () => {}, collectionId = '', manifest = null, tableCache = new Map(), onCoreReady = null, mediaConfiguration = null }) {
   const table = async (url, headers = null) => {
     const headerKey = Array.isArray(headers) ? headers.join('#') : headers ? String(headers) : '';
     const key = `${url}\n${headerKey}`;
@@ -3690,10 +3891,16 @@ async function loadCollectionExperienceWithReader(experienceId, { text, resolveM
     }
     return tableCache.get(key);
   };
-  const experienceRegistry = await table(EXPERIENCE_ROOT + '/collection.csv');
-  const experienceEntry = registryEntry(experienceRegistry, experienceId, 'Experience');
-  const experienceCatalog = await table(experienceEntry.catalog_url, ['content_type', 'content_url']);
-  const experience = JSON.parse(await text(catalogEntry(experienceCatalog, 'configuration', experienceId)));
+  let experience, experienceCatalog;
+  if (mediaConfiguration) {
+    experience = mediaConfiguration;
+    experienceCatalog = { rows: Object.entries(experience.resources || {}).map(([content_type, content_url]) => ({ content_type, content_url })) };
+  } else {
+    const experienceRegistry = await table(EXPERIENCE_ROOT + '/collection.csv');
+    const experienceEntry = registryEntry(experienceRegistry, experienceId, 'Experience');
+    experienceCatalog = await table(experienceEntry.catalog_url, ['content_type', 'content_url']);
+    experience = JSON.parse(await text(catalogEntry(experienceCatalog, 'configuration', experienceId)));
+  }
   if (experience.id !== experienceId || experience.schemaVersion !== 1) throw new Error('Unsupported experience configuration for ' + experienceId + '.');
   const registryPath = (type, language = '') => {
     if (!manifest) return `${COLLECTION_ROOT}/${type}/collection${language ? `_${language}` : ''}.csv`;
@@ -3719,8 +3926,8 @@ async function loadCollectionExperienceWithReader(experienceId, { text, resolveM
   const contemplationCompositionUrl = optionalCatalogEntry(experienceCatalog, 'contemplations');
   const mediaCompositionUrl = optionalCatalogEntry(experienceCatalog, 'media');
   const collectionResources = experience.collectionResources?.[activeCollection] || {};
-  const audioCompositionUrl = collectionResources.audio || catalogEntry(experienceCatalog, 'audio', experienceId);
-  const imageCompositionUrl = collectionResources.images || catalogEntry(experienceCatalog, 'images', experienceId);
+  const audioCompositionUrl = collectionResources.audio || optionalCatalogEntry(experienceCatalog, 'audio');
+  const imageCompositionUrl = collectionResources.images || optionalCatalogEntry(experienceCatalog, 'images');
   const chapterDeclaration = manifest?.chapters;
   const mastersAndSequence = Promise.all([
     Promise.all(languages.map(async (language) => [language, await table(languageUrls[language], language === sourceLanguage ? (chapterDeclaration ? CHAPTER_SOURCE_MASTER_HEADERS : MASTER_HEADERS.sa) : (chapterDeclaration ? CHAPTER_LOCALIZED_MASTER_HEADERS : LOCALIZED_MASTER_HEADERS))])),
@@ -3729,13 +3936,16 @@ async function loadCollectionExperienceWithReader(experienceId, { text, resolveM
     chapterDeclaration ? Promise.all(Object.entries(chapterDeclaration.localized || {}).map(async ([language, path]) => [language, await table(path, CHAPTER_NAME_HEADERS)])) : []
   ]);
   const optionalCompositions = Promise.all([
-    table(audioCompositionUrl, audioCompositionHeaders(experience)),
-    table(imageCompositionUrl, ['cid', 'snum', 'sid', 'chapter_icon_collection', 'chapter_icon_order']),
+    audioCompositionUrl ? table(audioCompositionUrl, audioCompositionHeaders(experience)) : null,
+    imageCompositionUrl ? table(imageCompositionUrl, ['cid', 'snum', 'sid', 'chapter_icon_collection', 'chapter_icon_order']) : null,
     deckCompositionUrl ? table(deckCompositionUrl, DECK_COMPOSITION_HEADERS) : null,
     illustrationCompositionUrl ? table(illustrationCompositionUrl, ILLUSTRATION_COMPOSITION_HEADERS) : null,
     contemplationCompositionUrl ? table(contemplationCompositionUrl, CONTEMPLATION_COMPOSITION_HEADERS) : null,
     mediaCompositionUrl ? table(mediaCompositionUrl, MEDIA_COMPOSITION_HEADERS) : null
   ]);
+  // Optional requests start alongside the core; observe early failures immediately.
+  // The original promise is still awaited below, so callers retain its error.
+  optionalCompositions.catch(() => {});
   const [masters, sequence, chapterTable, chapterNames] = await mastersAndSequence;
   const masterTables = Object.fromEntries(masters);
   const sa = masterTables[sourceLanguage];
@@ -3744,7 +3954,7 @@ async function loadCollectionExperienceWithReader(experienceId, { text, resolveM
   if (chapterTable) {
     joinChapterRegistry(masterTables, chapterTable, chapterNames);
   }
-  const supportsTextFirst = experience.id === 'gita-sara' || (!deckCompositionUrl && !illustrationCompositionUrl && !contemplationCompositionUrl && !mediaCompositionUrl);
+  const supportsTextFirst = Boolean(experience.bindings?.['primary-verse']) || (!deckCompositionUrl && !illustrationCompositionUrl && !contemplationCompositionUrl && !mediaCompositionUrl);
   if (supportsTextFirst && typeof onCoreReady === 'function') {
     const aligned = (headers, rows = sa.rows) => ({
       headers,
@@ -3767,7 +3977,10 @@ async function loadCollectionExperienceWithReader(experienceId, { text, resolveM
     coreDataset.hydrating = true;
     await onCoreReady(coreDataset);
   }
-  const [audioComposition, imageComposition, deckComposition, illustrationComposition, contemplationComposition, mediaComposition] = await optionalCompositions;
+  const [audioInput, imageInput, deckComposition, illustrationComposition, contemplationComposition, mediaComposition] = await optionalCompositions;
+  const emptyComposition = (headers) => ({ headers, rows: selectedSourceRows(sa, sequence).map((row) => Object.fromEntries(headers.map((header) => [header, ['cid', 'snum', 'sid'].includes(header) ? row[header] : '']))) });
+  const audioComposition = audioInput || emptyComposition(audioCompositionHeaders(experience));
+  const imageComposition = imageInput || emptyComposition(['cid', 'snum', 'sid', 'chapter_icon_collection', 'chapter_icon_order']);
   async function localCatalogs(type, composition, collectionField, headers, declaredIds = []) {
     const registry = await table(registryPath(type));
     const catalogs = new Map();
@@ -3835,8 +4048,8 @@ async function loadCollectionExperienceWithReader(experienceId, { text, resolveM
     return catalogs;
   }
   const [audioCollections, imageCatalogs, deckCatalogs, illustrationCatalogs, contemplationCatalogs] = await Promise.all([
-    localAudioCatalogs(),
-    localCatalogs('images', imageComposition, 'chapter_icon_collection', ['sid', 'order', 'image_url']),
+    audioCompositionUrl ? localAudioCatalogs() : { catalogs: new Map(), cueIndexes: new Map(), cueErrors: new Map() },
+    imageCompositionUrl ? localCatalogs('images', imageComposition, 'chapter_icon_collection', ['sid', 'order', 'image_url']) : new Map(),
     deckComposition ? localCatalogs('deck', deckComposition, 'deck_collection', DECK_CATALOG_HEADERS, bindingCollections(experience, 'deck')) : new Map(),
     illustrationComposition ? localLocalizedCatalogs({
       type: 'images', composition: illustrationComposition, collectionField: 'image_collection',
@@ -3924,35 +4137,60 @@ const STAGE_A_REGISTRY_HEADERS = Object.freeze({
   experience_names: Object.freeze(['book_id', 'experience_id', 'name', 'kicker', 'note', 'description', 'features'])
 });
 
+const STAGE_B_BOOK_EXPERIENCE_HEADERS = Object.freeze(['book_id', 'experience_id', 'template_id', 'order', 'card_image_url']);
+const STAGE_B_PRODUCT_BOOK_EXPERIENCE_HEADERS = Object.freeze(['product_id', 'book_id', 'experience_id', 'enabled']);
+
 function validateStageARegistries({ catalog, files }) {
   const blocking = []; const warnings = []; const config = catalog?.product_config;
   const add = (message, path = 'catalog.json') => blocking.push({ code: 'invalid_configuration', path, message });
   if (!config) return { blocking, warnings };
-  const allowed = ['schema_version', ...Object.keys(STAGE_A_REGISTRY_HEADERS)];
-  if (config.schema_version !== 1 || Object.keys(config).some((key) => !allowed.includes(key))) { add('Invalid product configuration declaration.'); return { blocking, warnings }; }
+  const isV2 = config.schema_version === 2;
+  const allowed = ['schema_version', ...Object.keys(STAGE_A_REGISTRY_HEADERS), ...(isV2 ? ['product_book_experiences', 'card_image_hashes'] : [])];
+  if (![1, 2].includes(config.schema_version) || Object.keys(config).some((key) => !allowed.includes(key))) { add('Invalid product configuration declaration.'); return { blocking, warnings }; }
+  if (isV2) {
+    const hashes = config.card_image_hashes;
+    if (!hashes || typeof hashes !== 'object' || Array.isArray(hashes)) add('Invalid card image hash map.');
+    else for (const [path, hash] of Object.entries(hashes)) {
+      const parts = path.split('/');
+      if (parts[0] !== 'image' || parts.length < 2 || parts.some((part) => !part || part === '.' || part === '..') || path.includes('\\') || !/^[a-f0-9]{64}$/.test(String(hash))) add(`Invalid card image hash for ${path}.`);
+    }
+  }
   const read = (reference, kind) => {
     if (!reference || Object.keys(reference).some((key) => !['path', 'hash'].includes(key)) || !/^registry\/.+/.test(reference.path || '') || !/^[a-f0-9]{64}$/.test(reference.hash || '')) { add(`Invalid ${kind} reference.`); return []; }
     try {
       if (!files.has(reference.path)) throw new Error(`Missing ${reference.path}.`);
-      return parseCollectionTable(files.get(reference.path), STAGE_A_REGISTRY_HEADERS[kind], reference.path).rows;
+      const headers = kind === 'product_book_experiences' ? STAGE_B_PRODUCT_BOOK_EXPERIENCE_HEADERS : (isV2 && kind === 'book_experiences' ? STAGE_B_BOOK_EXPERIENCE_HEADERS : STAGE_A_REGISTRY_HEADERS[kind]);
+      return parseCollectionTable(files.get(reference.path), headers, reference.path).rows;
     } catch (error) { add(error.message, reference.path); return []; }
   };
   const products = read(config.products, 'products');
   const links = read(config.product_books, 'product_books');
   const experiences = read(config.book_experiences, 'book_experiences');
+  if (isV2 && config.card_image_hashes && typeof config.card_image_hashes === 'object') for (const row of experiences) if (row.card_image_url && !/^[a-f0-9]{64}$/.test(String(config.card_image_hashes[row.card_image_url] || ''))) add(`Missing card image hash for ${row.card_image_url}.`, config.book_experiences?.path);
+  const associations = isV2 ? read(config.product_book_experiences, 'product_book_experiences') : null;
   const validateOrder = (rows, fields, groups, path) => {
     const keys = new Set(); const orders = new Set();
     for (const row of rows) {
       const key = fields.map((field) => row[field]).join(':'); const orderKey = [...groups.map((field) => row[field]), row.order].join(':');
       if (fields.some((field) => !row[field]) || keys.has(key)) add(`Missing or duplicate identifier ${key}.`, path);
       if (!/^[1-9]\d*$/.test(row.order) || orders.has(orderKey)) add(`Invalid or duplicate order ${row.order}.`, path);
-      if (!['true', 'false'].includes(row.enabled)) add(`Invalid enabled value ${row.enabled}.`, path);
+      if (Object.hasOwn(row, 'enabled') && !['true', 'false'].includes(row.enabled)) add(`Invalid enabled value ${row.enabled}.`, path);
       keys.add(key); orders.add(orderKey);
     }
   };
   validateOrder(products, ['product_id'], [], config.products?.path);
   validateOrder(links, ['product_id', 'book_id'], ['product_id'], config.product_books?.path);
   validateOrder(experiences, ['book_id', 'experience_id'], ['book_id'], config.book_experiences?.path);
+  if (associations) {
+    const seen = new Set();
+    for (const row of associations) {
+      const key = [row.product_id, row.book_id, row.experience_id].join('\u0000');
+      if (seen.has(key) || !links.some((link) => link.product_id === row.product_id && link.book_id === row.book_id) || !experiences.some((entry) => entry.book_id === row.book_id && entry.experience_id === row.experience_id) || !['true', 'false'].includes(row.enabled)) add('Invalid or duplicate product/book/experience association.', config.product_book_experiences?.path);
+      seen.add(key);
+    }
+    for (const link of links) for (const entry of experiences.filter((item) => item.book_id === link.book_id)) if (!associations.some((row) => row.product_id === link.product_id && row.book_id === link.book_id && row.experience_id === entry.experience_id)) warnings.push({ code: 'not_offered', path: config.product_book_experiences?.path, message: `Experience ${link.product_id}/${link.book_id}/${entry.experience_id} is not offered.` });
+    for (const row of products.filter((item) => item.enabled === 'true')) if (!links.some((link) => link.product_id === row.product_id && link.enabled === 'true' && associations.some((entry) => entry.product_id === row.product_id && entry.book_id === link.book_id && entry.enabled === 'true'))) warnings.push({ code: 'empty_product', path: config.products?.path, message: `Enabled product ${row.product_id} has no available experiences.` });
+  }
   const bookIds = new Set((catalog.books || []).map((book) => book.book_id));
   for (const row of links) if (!products.some((product) => product.product_id === row.product_id) || !bookIds.has(row.book_id)) add('Unknown product or book association.', config.product_books?.path);
   for (const row of experiences) if (!bookIds.has(row.book_id) || !row.template_id) add('Unknown book or missing template.', config.book_experiences?.path);
@@ -3962,7 +4200,7 @@ function validateStageARegistries({ catalog, files }) {
   }
   for (const row of products) for (const prefix of ['default', 'journey']) {
     const book = row[`${prefix}_book_id`]; const experience = row[`${prefix}_experience_id`];
-    if (Boolean(book) !== Boolean(experience) || (book && (!links.some((link) => link.product_id === row.product_id && link.book_id === book && link.enabled === 'true') || !experiences.some((entry) => entry.book_id === book && entry.experience_id === experience && entry.enabled === 'true')))) add(`Invalid ${prefix} experience.`, config.products?.path);
+    if (Boolean(book) !== Boolean(experience) || (book && (!links.some((link) => link.product_id === row.product_id && link.book_id === book && (isV2 || link.enabled === 'true')) || !experiences.some((entry) => entry.book_id === book && entry.experience_id === experience && (isV2 || entry.enabled === 'true')) || (isV2 && !associations.some((entry) => entry.product_id === row.product_id && entry.book_id === book && entry.experience_id === experience))))) add(`Invalid ${prefix} experience.`, config.products?.path);
   }
   for (const [kind, keys, source] of [['product_names', ['product_id'], products], ['book_names', ['book_id'], links], ['experience_names', ['book_id', 'experience_id'], experiences]]) {
     const names = config[kind];
@@ -3972,6 +4210,7 @@ function validateStageARegistries({ catalog, files }) {
       for (const row of rows) {
         const key = keys.map((field) => row[field]).join(':');
         if (seen.has(key) || !source.some((entry) => keys.every((field) => entry[field] === row[field]))) add(`Duplicate or unknown name ${key}.`, reference.path);
+        if (language === 'en' && !String(row.name || '').trim()) add(`Blank English name ${key}.`, reference.path);
         seen.add(key);
       }
       if (language === 'en') for (const row of source) { const key = keys.map((field) => row[field]).join(':'); if (!seen.has(key)) add(`Missing English name ${key}.`, reference.path); }
@@ -4001,6 +4240,19 @@ function validateStageAExperienceShape(configuration, path) {
 }
 
 // Source: js/stage-a-reader.js
+// Only remote sources can restore a saved catalog. A selected local folder must
+// always be read anew so edits in Media Admin are not masked by a same-name cache.
+async function readCachedStageAProductConfiguration({ source, storage = null, cacheKey = 'mygita-product-config', verifySnapshot = verifyStageAProductSnapshot } = {}) {
+  if (typeof source?.restoreProductConfiguration !== 'function') return null;
+  try {
+    const saved = JSON.parse(storage?.getItem(cacheKey) || 'null');
+    if (!saved || !Array.isArray(saved.files)) return null;
+    const snapshot = await verifySnapshot({ catalog: saved.catalog, files: new Map(saved.files) });
+    if (!source.restoreProductConfiguration(snapshot)) return null;
+    return { status: 'cached', readerAuthority: 'app', snapshot };
+  } catch (_) { return null; }
+}
+
 // Stage A never changes reader-facing configuration; a bad Media snapshot
 // falls back to a validated on-device snapshot or to the app configuration.
 async function readStageAProductConfiguration({ source, storage = null, cacheKey = 'mygita-product-config', verifySnapshot = verifyStageAProductSnapshot, validateSnapshot = null } = {}) {
@@ -4118,6 +4370,114 @@ async function compareStageAExperienceConfigurations({ snapshot, products = [], 
     }
   }
   return diagnostics;
+}
+
+// Source: js/stage-b-availability.js
+const STAGE_B_SUPPORTED_TEMPLATES = Object.freeze(['player-1', 'player-2', 'player-3', 'player-4']);
+const stageBOrder = (rows) => rows.sort((a, b) => Number(a.order) - Number(b.order));
+function resolveRowsAvailability({ products, links, definitions, associations, productId, supportedTemplates = STAGE_B_SUPPORTED_TEMPLATES }) {
+  const product = products.find((row) => row.product_id === productId);
+  if (!product) throw Object.assign(new Error(`Unknown product ${productId}.`), { code: 'unknown_product', productId });
+  const productEnabled = product.enabled === 'true';
+  const books = stageBOrder(links.filter((row) => row.product_id === productId)).map((link) => {
+    const bookEnabled = link.enabled === 'true';
+    const experiences = stageBOrder(definitions.filter((row) => row.book_id === link.book_id)).map((row) => {
+      const association = associations?.find((item) => item.product_id === productId && item.book_id === link.book_id && item.experience_id === row.experience_id);
+      const enabled = associations ? (association ? association.enabled === 'true' : null) : row.enabled === 'true';
+      const supported = supportedTemplates.includes(row.template_id);
+      const reason = [];
+      if (!productEnabled) reason.push('product_disabled');
+      if (!bookEnabled) reason.push('book_disabled');
+      if (enabled === null) reason.push('not_offered'); else if (!enabled) reason.push('experience_disabled');
+      if (!supported) reason.push('unsupported_template');
+      return { experienceId: row.experience_id, order: Number(row.order), enabled, available: productEnabled && bookEnabled && enabled === true, supported, reason };
+    });
+    const available = experiences.some((row) => row.available);
+    const reason = [...new Set([...(!productEnabled ? ['product_disabled'] : []), ...(!bookEnabled ? ['book_disabled'] : []), ...(!available ? experiences.flatMap((row) => row.reason) : [])])];
+    return { bookId: link.book_id, order: Number(link.order), enabled: bookEnabled, available, reason, experiences };
+  });
+  const options = books.flatMap((book) => book.experiences.filter((row) => row.available).map((row) => ({ bookId: book.bookId, experienceId: row.experienceId, supported: row.supported })));
+  const pair = (prefix) => product[`${prefix}_book_id`] && product[`${prefix}_experience_id`] ? { bookId: product[`${prefix}_book_id`], experienceId: product[`${prefix}_experience_id`] } : null;
+  const configured = { default: pair('default'), journey: pair('journey') };
+  const find = (target) => options.find((row) => row.bookId === target?.bookId && row.experienceId === target?.experienceId);
+  const preferred = options.filter((row) => row.supported); const pool = preferred.length ? preferred : options;
+  const defaultMatch = find(configured.default);
+  const selected = defaultMatch && (!preferred.length || defaultMatch.supported) ? defaultMatch : pool[0];
+  const journey = find(configured.journey) || selected;
+  const clean = (row) => row ? { bookId: row.bookId, experienceId: row.experienceId } : null;
+  const available = books.some((row) => row.available);
+  const reason = [...new Set([...(productEnabled ? [] : ['product_disabled']), ...(!available ? books.flatMap((book) => book.reason) : [])])];
+  return { productId, order: Number(product.order), enabled: productEnabled, available, visible: available, reason, configured, resolved: { default: clean(selected), journey: clean(journey) }, books, diagnostics: [] };
+}
+
+// Source: js/stage-b-catalog.js
+// The caller supplies a validated, root-hashed snapshot. The same availability
+// resolver is used by Content Kit and the app; no book manifest is read here.
+async function projectMediaCatalog(snapshot, { language = 'en' } = {}) {
+  const config = snapshot.catalog.product_config;
+  const rows = (reference) => reference ? parseCollectionTable(snapshot.files.get(reference.path), null, reference.path).rows : [];
+  const products = rows(config.products), links = rows(config.product_books), definitions = rows(config.book_experiences);
+  const associations = config.schema_version === 2 ? rows(config.product_book_experiences) : null;
+  const names = (group, keys) => {
+    const en = rows(config[group]?.en), local = rows(config[group]?.[language]);
+    return (row) => {
+      const match = (item) => keys.every((key) => item[key] === row[key]);
+      const fallback = en.find(match) || {}, preferred = local.find(match) || {};
+      const value = {};
+      for (const field of ['name', 'short_name', 'description', 'kicker', 'note', 'features']) value[field] = preferred[field] || fallback[field] || '';
+      value.name ||= row[keys.at(-1)];
+      return value;
+    };
+  };
+  const productNames = names('product_names', ['product_id']);
+  const bookNames = names('book_names', ['book_id']);
+  const experienceNames = names('experience_names', ['book_id', 'experience_id']);
+  return products.sort((a, b) => Number(a.order) - Number(b.order)).map((product) => {
+    const availability = resolveRowsAvailability({ products, links, definitions, associations, productId: product.product_id });
+    if (!availability.visible) return null;
+    const books = availability.books.filter((book) => book.available).map((book) => {
+      const bookName = bookNames({ book_id: book.bookId });
+      const experiences = book.experiences.filter((entry) => entry.available).map((entry) => {
+        const definition = definitions.find((row) => row.book_id === book.bookId && row.experience_id === entry.experienceId);
+        const label = experienceNames(definition);
+        return { ...definition, ...entry, ...label, id: entry.experienceId, renderer: definition.template_id, label: label.name };
+      });
+      return { id: book.bookId, name: bookName.name, shortName: bookName.short_name || bookName.name, experiences };
+    });
+    const label = productNames(product);
+    return { id: product.product_id, name: label.name, shortName: label.short_name || label.name, description: label.description, books, defaultExperience: availability.resolved.default, journeyExperience: availability.resolved.journey, languages: { source: product.source_language, defaultContent: product.default_content_language, content: String(product.content_languages || '').split(',').filter(Boolean) } };
+  }).filter(Boolean);
+}
+
+// Convert Media's product/book graph into reader configuration while retaining
+// generic player presentation for known templates. Book-specific cards remain
+// on the graph so that a shared experience can have different details per book.
+function materializeMediaProducts(catalog, existing, { language = 'en' } = {}) {
+  const allTemplates = existing.flatMap((product) => product.config?.experiences || []);
+  return catalog.map((product, index) => {
+    const previous = existing.find((item) => item.id === product.id);
+    const inherited = previous?.config || existing.find((item) => item.config)?.config || {};
+    const byId = new Map();
+    for (const book of product.books) for (const item of book.experiences) {
+      const old = previous?.config?.experiences?.find((entry) => entry.id === item.id)
+        || allTemplates.find((entry) => entry.renderer === item.renderer) || {};
+      const prior = byId.get(item.id);
+      if (prior) { prior.bookIds.push(book.id); continue; }
+      byId.set(item.id, { ...old, id: item.id, renderer: item.renderer, label: item.label,
+        bookId: book.id, bookIds: [book.id], available: true, supported: item.supported, cardImage: item.cardImage || old.cardImage || '',
+        kicker: item.kicker, note: item.note, description: item.description, features: item.features,
+        kickerKey: '', noteKey: '', descriptionKey: '', featuresKey: '' });
+    }
+    const oldLanguages = inherited.languages || {};
+    const registry = { ...(oldLanguages.registry || {}) };
+    for (const code of [product.languages.source, ...product.languages.content, ...(oldLanguages.interface || ['en', 'kn'])]) if (code && !registry[code]) registry[code] = { name: code, nativeName: code };
+    const languages = { ...oldLanguages, ...product.languages, interface: oldLanguages.interface || ['en', 'kn'], registry };
+    return { ...previous, id: product.id, order: index + 1, books: product.books,
+      metadata: { ...(previous?.metadata || {}), [language]: { name: product.name, shortName: product.shortName, description: product.description } },
+      config: { ...inherited, id: product.id, name: product.name, languages,
+        defaultExperience: product.defaultExperience?.experienceId || '', journeyExperience: product.journeyExperience?.experienceId || '',
+        experiences: [...byId.values()] } };
+  });
 }
 
 // Source: js/player/navigation-views.js
@@ -4347,7 +4707,19 @@ async function loadMediaBookExperience(experienceId, {
     (typeof entry === 'string' ? entry : entry?.id) === experienceId
   );
   if (!supportsExperience) throw new Error(`Book ${bookId} does not declare experience ${experienceId}.`);
-  const navigation = manifest.experiences?.find((entry) => entry?.id === experienceId)?.navigation;
+  const declaration = manifest.experiences?.find((entry) => entry?.id === experienceId);
+  const navigation = declaration?.navigation;
+  let mediaConfiguration = null;
+  if (declaration?.configuration) {
+    const path = declaration.configuration;
+    const entry = manifest.files?.find((item) => typeof item === 'object' && item.path === path);
+    if (!entry?.hash) throw new Error(`Experience configuration is not declared: ${path}.`);
+    const configurationText = await mediaSource.readText(path);
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(configurationText));
+    const actual = Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('');
+    if (actual !== entry.hash) throw new Error(`Experience configuration hash mismatch: ${path}.`);
+    mediaConfiguration = JSON.parse(configurationText);
+  }
   const text = createMediaResourceReader({ mediaSource, productText });
   const resolveMediaUrl = createMediaUrlResolver({ mediaSource, resolveProductMediaUrl });
   const source = Object.freeze({ type: 'media-book', bookId, contentVersion: manifest.content_version });
@@ -4363,6 +4735,7 @@ async function loadMediaBookExperience(experienceId, {
     collectionId,
     manifest: runtimeManifest,
     tableCache,
+    mediaConfiguration,
     onCoreReady: typeof onCoreReady === 'function' ? async (coreDataset) => {
       coreDataset.contentSource = source;
       if (navigation) navigationPromise = loadExperienceNavigation({ manifest, declaration: navigation, dataset: coreDataset, readText: (path) => mediaSource.readText(path) });
@@ -5414,12 +5787,12 @@ const renderers = {
 
 let experiences = {};
 
+function makeExperience(entry) {
+  const load = renderers[entry.renderer];
+  return { ...entry, available: entry.available !== false, supported: Boolean(load), load: load ? (options = {}) => load({ ...options, experience: options.experience || entry }) : null };
+}
 function configureExperiences(distribution) {
-  experiences = Object.fromEntries(distribution.experiences.map((entry) => {
-    const load = renderers[entry.renderer];
-    if (!load) throw new Error(`Experience ${entry.id} references unavailable renderer ${entry.renderer}.`);
-    return [entry.id, { ...entry, available: true, load: (options = {}) => load({ ...options, experience: entry }) }];
-  }));
+  experiences = Object.fromEntries(distribution.experiences.map((entry) => [entry.id, makeExperience(entry)]));
   return experiences;
 }
 
@@ -5464,7 +5837,7 @@ const params = new URLSearchParams(location.search);
 let play = params.get('play');
 let requestedSid = params.get('sid');
 let requestedLanguage = params.get('lang');
-let requestedCollection = params.get('collection');
+let requestedCollection = params.get('book') || params.get('collection');
 let requestedProduct = params.get('product');
 const explicitLocationRequested = params.has('play') || params.has('sid') || params.has('lang') || params.has('product');
 const appVersion = document.querySelector('meta[name="app-version"]')?.content || 'dev';
@@ -5506,7 +5879,7 @@ else if (initialProduct.files || globalThis.__VERSES_DATA_FILES__) collectionSou
 function mergedTranslations(productTranslations = {}) {
   const languages = new Set([...Object.keys(productTranslations || {}), ...Object.keys(appConfig.translations || {})]);
   return Object.fromEntries([...languages].map((language) => [language, {
-    ...(productTranslations?.[language] || {}),
+    ...Object.fromEntries(Object.entries(productTranslations?.[language] || {}).filter(([key]) => !['loading.title', 'data.title', 'data.description', 'profile.contentLanguage', 'validation.contentLanguage'].includes(key))),
     ...(appConfig.translations?.[language] || {})
   }]));
 }
@@ -5522,7 +5895,12 @@ const mediaFolderStore = new MediaFolderStore({ databaseName: `${platformId}-loc
 let rememberedMediaFolder = null;
 let mediaSelectionRequest = 0;
 let experienceLoadRequest = 0;
-const MEDIA_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+let savedOpenRequest = 0;
+function invalidateSavedOpen() {
+  savedOpenRequest += 1;
+  document.querySelectorAll('.saved-open-busy').forEach((node) => { node.removeAttribute('aria-busy'); node.classList.remove('saved-open-busy'); });
+}
+let stageBHistoryCleanupScheduled = false;
 const MEDIA_CHECK_KEY = `${platformId}-last-media-check`;
 let mediaCheckPromise = null;
 const eventBus = new EventBus({
@@ -5533,8 +5911,9 @@ const eventBus = new EventBus({
     displayMode: matchMedia('(display-mode: standalone)').matches ? 'standalone' : 'browser'
   })
 });
-eventBus.subscribe(new ResumeAdapter({ store: profileStore }));
-eventBus.subscribe(new DiksoochiAdapter({ store: profileStore }));
+const localEventIdentity = { profileProvider: () => state.activeProfile, locationProvider: () => ({ product: state.activeProductId, book: state.dataset?.contentSource?.bookId || state.collectionId || '' }) };
+eventBus.subscribe(new ResumeAdapter({ store: profileStore, ...localEventIdentity }));
+eventBus.subscribe(new DiksoochiAdapter({ store: profileStore, ...localEventIdentity }));
 const clarityAdapter = new ClarityAdapter({ projectId: clarityProjectId });
 const googleAnalyticsAdapter = new GoogleAnalyticsAdapter({ measurementId: gaMeasurementId });
 eventBus.subscribe(clarityAdapter);
@@ -5566,6 +5945,8 @@ buildLanguageOptions();
 
 function setInterfaceLanguage(language) {
   i18n.setLanguage(language);
+  const snapshot = collectionSource.mediaSource?.productConfiguration;
+  if (snapshot) applyMediaProjection(snapshot).catch((error) => console.warn('Media product configuration unavailable:', error));
   aboutDialog.refresh();
   if (state.dataset && state.renderer) {
     buildChapterList();
@@ -5609,7 +5990,65 @@ function syncAnalyticsIdentity(profile) {
   googleAnalyticsAdapter.setProfileIdentity(analyticsPid);
 }
 
+function showMediaConnectionPrompt(source) {
+  const list = document.getElementById('experience-list'); list.replaceChildren();
+  const message = document.createElement('p'); message.textContent = i18n.t('media.firstOffline');
+  const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = i18n.t('media.tryAgain');
+  retry.addEventListener('click', () => { stageAInspections.delete(source); scheduleStageAInspection(); });
+  list.append(message, retry); document.getElementById('product-list').replaceChildren(); document.getElementById('book-list').replaceChildren();
+  document.getElementById('continue-journey-link').hidden = true;
+}
+
 const stageAInspections = new WeakMap();
+const mediaBookSelection = new Map();
+let mediaSavedSelections = {};
+let mediaResumeRecord = null;
+let mediaProjection = null;
+async function applyMediaProjection(snapshot, { force = false } = {}) {
+  const language = i18n.language || state.activeProfile?.interfaceLanguage || 'en';
+  const graph = await projectMediaCatalog(snapshot, { language });
+  const source = collectionSource.mediaSource;
+  await Promise.all(graph.flatMap((product) => product.books.flatMap((book) => book.experiences.map(async (entry) => {
+    if (!entry.card_image_url) return;
+    try {
+      const hash = snapshot.catalog.product_config.card_image_hashes?.[entry.card_image_url];
+      if (hash && source?.fileHashes) source.fileHashes.set(entry.card_image_url, hash);
+      entry.cardImage = await source.resolveMedia(entry.card_image_url);
+    } catch (_) { entry.cardImage = ''; }
+  }))));
+  if (!graph.length) {
+    mediaProjection = { graph: [], products: [] };
+    if (!play) { document.getElementById('product-list').replaceChildren(); document.getElementById('book-list').replaceChildren(); document.getElementById('experience-list').replaceChildren(); document.getElementById('continue-journey-link').hidden = true; }
+    return;
+  }
+  const next = materializeMediaProducts(graph, products, { language });
+  if (!force && play && state.dataset) { mediaProjection = { graph, products: next }; return; }
+  mediaProjection = { graph, products: next };
+  products = next;
+  if (!products.some((product) => product.id === state.activeProductId)) state.activeProductId = products[0].id;
+  const current = activeProduct();
+  if (!current?.config) return;
+  setDistribution(current.config);
+  configureExperiences(distribution());
+  renderProductPills(); renderBookPills(); renderExperienceCards();
+}
+function mediaBookSelectionKey(productId) { return `${String(state.activeProfile?.pid || '')}:${String(productId || '')}`; }
+function selectedMediaBook(product = activeProduct()) {
+  const books = product?.books || [];
+  const selected = mediaBookSelection.get(mediaBookSelectionKey(product?.id));
+  return books.find((book) => book.id === selected) || books.find((book) => book.id === mediaProjection?.graph.find((entry) => entry.id === product?.id)?.defaultExperience?.bookId) || books[0] || null;
+}
+function renderBookPills() {
+  const list = document.getElementById('book-list');
+  const product = activeProduct(); const books = product?.books || []; const selected = selectedMediaBook(product);
+  list.replaceChildren(...books.map((book) => {
+    const node = document.createElement(books.length === 1 ? 'span' : 'button');
+    node.className = 'product-pill'; node.textContent = book.name;
+    if (books.length > 1) { node.type = 'button'; node.dataset.bookId = book.id; node.setAttribute('aria-pressed', String(book.id === selected?.id)); }
+    return node;
+  }));
+}
+
 function scheduleStageAInspection(bookId = '') {
   const source = collectionSource.mediaSource;
   if (!source) return;
@@ -5620,11 +6059,21 @@ function scheduleStageAInspection(bookId = '') {
       let storage = null; try { storage = globalThis.localStorage; } catch (_) {}
       const key = `${platformId}-stage-a-config:${source.label}`;
       try {
-        const result = await readStageAProductConfiguration({ source, storage, cacheKey: key });
-        const parity = result.snapshot ? compareStageAStructure(result.snapshot, products) : [];
+        const cached = await readCachedStageAProductConfiguration({ source, storage, cacheKey: key });
+        const result = cached || await readStageAProductConfiguration({ source, storage, cacheKey: key });
+        const parity = result.snapshot?.catalog?.product_config?.schema_version === 1 ? compareStageAStructure(result.snapshot, products) : [];
         globalThis.__MYGITA_STAGE_A_DIAGNOSTICS__ = { status: result.status, parity };
         if (result.error || parity.length) console.warn('Media product configuration diagnostic:', result.error?.message || parity);
+        if (result.snapshot && source === collectionSource.mediaSource) await applyMediaProjection(result.snapshot);
+        if (!result.snapshot && result.status !== 'legacy' && !play && source === collectionSource.mediaSource) {
+          showMediaConnectionPrompt(source);
+        } else if (result.snapshot) document.getElementById('continue-journey-link').hidden = false;
+        inspection.complete = true; inspection.result = result;
         resolve(result);
+        if (cached && source === collectionSource.mediaSource) {
+          checkForMediaUpdates();
+        }
+        if ((result.snapshot || result.status === 'legacy') && !play && state.activeProfile && visibleView() === 'diksoochi') setTimeout(() => startRequestedExperience(), 0);
       } catch (error) {
         if (error?.code === 'KIT_UPDATE_REQUIRED') { pwa.requireUpdate(error.minimumKitVersion); showOnly('required-update'); }
         else console.warn('Media product configuration unavailable:', error);
@@ -5636,7 +6085,7 @@ function scheduleStageAInspection(bookId = '') {
   if (!bookId || inspection.books.has(bookId)) return;
   inspection.books.add(bookId);
   inspection.promise.then((result) => {
-    if (!result?.snapshot || result.status !== 'fresh') return;
+    if (!result?.snapshot || result.status !== 'fresh' || result.snapshot.catalog.product_config.schema_version !== 1) return;
     requestAnimationFrame(() => setTimeout(async () => {
       const readAppText = async (product, path) => {
         if (!product.path || location.protocol === 'file:') return '';
@@ -5656,6 +6105,10 @@ function showOnly(id) {
   ['profile-setup', 'profile-selection', 'diksoochi', 'journey-details', 'loading', 'error', 'data-chooser', 'required-update', 'app'].forEach((name) => {
     document.getElementById(name).hidden = name !== id;
   });
+  if (id === 'diksoochi' && !stageBHistoryCleanupScheduled) {
+    stageBHistoryCleanupScheduled = true;
+    setTimeout(() => profileStore.cleanupStageBHistory().catch(() => {}), 0);
+  }
   if (id === 'diksoochi' || id === 'app') scheduleStageAInspection(id === 'app' ? (state.dataset?.contentSource?.bookId || state.collectionId || '') : '');
 }
 
@@ -5686,28 +6139,29 @@ function journeyItems() {
 function syncJourneyInteraction({ focus = false } = {}) {
   const items = journeyItems();
   if (!items.length) return;
-  if (!items.some((item) => item.dataset.journeySid === state.focusedJourneySid)) state.focusedJourneySid = items[0].dataset.journeySid;
+  if (!items.some((item) => item.dataset.journeyKey === state.focusedJourneySid)) state.focusedJourneySid = items[0].dataset.journeyKey;
   document.querySelectorAll('[data-journey-sid]').forEach((item) => {
-    const expanded = item.dataset.journeySid === state.expandedJourneySid;
+    const expanded = item.dataset.journeyKey === state.expandedJourneySid;
     item.setAttribute('aria-expanded', String(expanded));
-    item.tabIndex = item.dataset.journeySid === state.focusedJourneySid && items.includes(item) ? 0 : -1;
+    item.tabIndex = item.dataset.journeyKey === state.focusedJourneySid && items.includes(item) ? 0 : -1;
   });
   document.querySelectorAll('[data-journey-detail]').forEach((detail) => {
     detail.hidden = detail.dataset.journeyDetail !== state.expandedJourneySid;
   });
-  if (focus) items.find((item) => item.dataset.journeySid === state.focusedJourneySid)?.focus();
+  if (focus) items.find((item) => item.dataset.journeyKey === state.focusedJourneySid)?.focus();
 }
 
 function toggleJourneyItem(sid) {
   state.focusedJourneySid = sid;
   state.expandedJourneySid = state.expandedJourneySid === sid ? null : sid;
   syncJourneyInteraction({ focus: true });
+  if (state.expandedJourneySid) loadJourneyText(state.expandedJourneySid);
 }
 
 function moveJourneyFocus(key) {
   const items = journeyItems();
   if (!items.length) return;
-  const current = Math.max(0, items.findIndex((item) => item.dataset.journeySid === state.focusedJourneySid));
+  const current = Math.max(0, items.findIndex((item) => item.dataset.journeyKey === state.focusedJourneySid));
   let next = current;
   if (key === 'Home') next = 0;
   else if (key === 'End') next = items.length - 1;
@@ -5720,15 +6174,16 @@ function moveJourneyFocus(key) {
     else if (key === 'ArrowUp') next = Math.max(0, current - columns);
     else if (key === 'ArrowDown') next = Math.min(items.length - 1, current + columns);
   }
-  state.focusedJourneySid = items[next].dataset.journeySid;
+  state.focusedJourneySid = items[next].dataset.journeyKey;
   syncJourneyInteraction({ focus: true });
 }
 
 function handleJourneyKeydown(event) {
+  if (event.target.closest('[data-journey-open]')) return false;
   const item = event.target.closest('[data-journey-sid]');
   if ((event.key === 'Enter' || event.key === ' ') && item) {
     event.preventDefault();
-    toggleJourneyItem(item.dataset.journeySid);
+    toggleJourneyItem(item.dataset.journeyKey);
     return true;
   }
   if (item && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
@@ -5751,139 +6206,118 @@ function handleJourneyKeydown(event) {
 }
 
 function returnFromJourney() {
+  invalidateSavedOpen();
   state.expandedJourneySid = null;
   const target = state.journeyReturnView === 'app' && state.dataset ? 'app' : 'diksoochi';
   showOnly(target);
   requestAnimationFrame(() => document.getElementById(state.journeyReturnFocus)?.focus());
 }
 
-function renderJourneyDetails(rows, dataset) {
-  const bySid = new Map(dataset.rows.map((row) => [row.sid, row]));
+function createJourneyOpenIcon(key) {
+  const button = document.createElement('button');
+  button.type = 'button'; button.className = 'journey-open-icon'; button.dataset.journeyOpen = key;
+  button.setAttribute('aria-label', i18n.t('diksoochi.openVerse')); button.title = i18n.t('diksoochi.openVerse');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', 'M5 12h13m-5-5 5 5-5 5'); path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor'); path.setAttribute('stroke-width', '2'); path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round');
+  svg.append(path); button.append(svg); return button;
+}
+
+function renderJourneyDetails(rows) {
   const cards = document.getElementById('journey-cards');
   const table = document.getElementById('journey-table-body');
-  cards.textContent = '';
-  table.textContent = '';
-  rows.forEach((engagement) => {
-    const verse = bySid.get(engagement.sid);
-    const source = splitReference(verse?.source.shloka);
-    const sanskrit = oneLine(source.verse);
-    const preferred = state.activeProfile.contentLanguage;
-    const meaning = oneLine(verse?.languages[preferred]?.meaning || verse?.languages.en?.meaning);
-    const card = document.createElement('article');
-    card.className = 'journey-card';
-    card.dataset.journeySid = engagement.sid;
-    card.setAttribute('role', 'button');
-    card.setAttribute('aria-label', `${engagement.sid}, ${i18n.t('diksoochi.count')} ${engagement.count}`);
-    const detailId = `journey-card-detail-${engagement.sid.replace('.', '-')}`;
-    card.setAttribute('aria-controls', detailId);
-    const cardHead = document.createElement('div');
-    cardHead.className = 'journey-card-head';
-    const sid = document.createElement('strong');
-    sid.textContent = engagement.sid;
-    const count = document.createElement('span');
-    count.className = 'journey-count';
-    count.textContent = String(engagement.count);
-    count.setAttribute('aria-label', `${i18n.t('diksoochi.count')}: ${engagement.count}`);
-    const indicator = document.createElement('i');
-    indicator.className = 'journey-chevron';
-    indicator.setAttribute('aria-hidden', 'true');
-    cardHead.append(sid, count, indicator);
-    const shloka = document.createElement('p');
-    shloka.className = 'journey-line journey-sanskrit';
-    shloka.lang = 'sa';
-    shloka.textContent = sanskrit;
-    shloka.title = sanskrit;
-    const meaningLine = document.createElement('p');
-    meaningLine.className = 'journey-line';
-    meaningLine.lang = preferred;
-    meaningLine.textContent = meaning;
-    meaningLine.title = meaning;
-    const cardDetail = document.createElement('div');
-    cardDetail.className = 'journey-expanded';
-    cardDetail.id = detailId;
-    cardDetail.dataset.journeyDetail = engagement.sid;
-    cardDetail.hidden = true;
-    const fullShloka = document.createElement('p');
-    fullShloka.className = 'journey-expanded-shloka';
-    fullShloka.lang = 'sa';
-    fullShloka.textContent = source.verse || '—';
-    const fullMeaning = document.createElement('p');
-    fullMeaning.lang = preferred;
-    fullMeaning.textContent = verse?.languages[preferred]?.meaning || verse?.languages.en?.meaning || '—';
-    const cardReference = createVerseReference(source.reference);
-    if (cardReference) cardDetail.append(cardReference);
-    cardDetail.append(fullShloka, fullMeaning);
-    card.append(cardHead, shloka, meaningLine, cardDetail);
-    cards.appendChild(card);
-
-    const tr = document.createElement('tr');
-    tr.className = 'journey-table-row';
-    tr.dataset.journeySid = engagement.sid;
-    tr.tabIndex = -1;
-    tr.setAttribute('aria-label', `${engagement.sid}, ${i18n.t('diksoochi.count')} ${engagement.count}`);
-    const tableDetailId = `journey-table-detail-${engagement.sid.replace('.', '-')}`;
-    tr.setAttribute('aria-controls', tableDetailId);
-    [engagement.sid, sanskrit, meaning, String(engagement.count)].forEach((value, index) => {
-      const cell = document.createElement(index === 0 ? 'th' : 'td');
-      cell.textContent = value;
-      if (index === 0) cell.scope = 'row';
-      if (index === 1 || index === 2) {
-        cell.className = 'journey-table-line';
-        cell.lang = index === 1 ? 'sa' : preferred;
-        cell.title = value;
-      }
-      if (index === 3) {
-        const rowIndicator = document.createElement('i');
-        rowIndicator.className = 'journey-chevron';
-        rowIndicator.setAttribute('aria-hidden', 'true');
-        cell.appendChild(rowIndicator);
-      }
-      tr.appendChild(cell);
-    });
-    const detailRow = document.createElement('tr');
-    detailRow.className = 'journey-table-detail';
-    detailRow.id = tableDetailId;
-    detailRow.dataset.journeyDetail = engagement.sid;
-    detailRow.hidden = true;
-    const detailCell = document.createElement('td');
-    detailCell.colSpan = 4;
-    const tableShloka = document.createElement('p');
-    tableShloka.className = 'journey-expanded-shloka';
-    tableShloka.lang = 'sa';
-    tableShloka.textContent = source.verse || '—';
-    const tableMeaning = document.createElement('p');
-    tableMeaning.lang = preferred;
-    tableMeaning.textContent = verse?.languages[preferred]?.meaning || verse?.languages.en?.meaning || '—';
-    const tableReference = createVerseReference(source.reference);
-    if (tableReference) detailCell.append(tableReference);
-    detailCell.append(tableShloka, tableMeaning);
-    detailRow.appendChild(detailCell);
-    table.append(tr, detailRow);
+  cards.textContent = ''; table.textContent = '';
+  state.journeyRows = new Map(rows.map((row) => [row.key, row]));
+  const unknown = i18n.t('diksoochi.notRecorded');
+  rows.forEach((row, index) => {
+    const productEntry = products.find((item) => item.id === row.productId);
+    const product = row.productId ? (productEntry ? productLabel(productEntry, i18n.language).name : row.productId) : unknown;
+    const book = row.bookId ? (productEntry?.books?.find((entry) => entry.id === row.bookId)?.name || row.bookId) : unknown;
+    const experienceId = row.experienceId || row.experience || '';
+    const definition = products.find((item) => item.id === row.productId)?.config?.experiences?.find((item) => item.id === experienceId);
+    const experience = definition?.label || experienceId || unknown;
+    const date = row.lastMeaningfulAt ? new Date(row.lastMeaningfulAt) : null;
+    const activity = date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString(i18n.language) : unknown;
+    const card = document.createElement('article'); card.className = 'journey-card';
+    card.dataset.journeySid = row.sid; card.dataset.journeyKey = row.key;
+    card.setAttribute('role', 'button'); card.setAttribute('aria-label', `${row.sid}, ${i18n.t('diksoochi.count')} ${row.count}`);
+    const detailId = `journey-card-detail-${index}`; card.setAttribute('aria-controls', detailId);
+    const head = document.createElement('div'); head.className = 'journey-card-head';
+    const sid = document.createElement('strong'); sid.textContent = row.sid;
+    const count = document.createElement('span'); count.className = 'journey-count'; count.textContent = String(row.count);
+    const indicator = document.createElement('i'); indicator.className = 'journey-chevron'; indicator.setAttribute('aria-hidden', 'true'); head.append(sid, count, indicator);
+    const identity = document.createElement('p'); identity.className = 'journey-line journey-identity'; identity.textContent = `${product} · ${book} · ${experience} · ${activity}`;
+    const detail = document.createElement('div'); detail.className = 'journey-expanded'; detail.id = detailId; detail.dataset.journeyDetail = row.key; detail.hidden = true;
+    const text = document.createElement('p'); text.className = 'journey-expanded-shloka'; text.lang = 'sa'; text.textContent = '—'; detail.append(text);
+    const meaning = document.createElement('p'); meaning.className = 'journey-expanded-meaning'; meaning.textContent = '—'; detail.append(meaning, createJourneyOpenIcon(row.key));
+    card.append(head, identity, detail); cards.append(card);
+    const tr = document.createElement('tr'); tr.className = 'journey-table-row'; tr.dataset.journeySid = row.sid; tr.dataset.journeyKey = row.key; tr.tabIndex = -1;
+    const tableDetailId = `journey-table-detail-${index}`; tr.setAttribute('aria-controls', tableDetailId);
+    [row.sid, product, book, experience, activity, String(row.count)].forEach((value, column) => { const cell = document.createElement(column ? 'td' : 'th'); cell.textContent = value; if (!column) cell.scope = 'row'; tr.append(cell); });
+    const detailRow = document.createElement('tr'); detailRow.className = 'journey-table-detail'; detailRow.id = tableDetailId; detailRow.dataset.journeyDetail = row.key; detailRow.hidden = true;
+    const cell = document.createElement('td'); cell.colSpan = 6; const full = document.createElement('p'); full.className = 'journey-expanded-shloka'; full.lang = 'sa'; full.textContent = '—';
+    const tableMeaning = document.createElement('p'); tableMeaning.className = 'journey-expanded-meaning'; tableMeaning.textContent = '—';
+    cell.append(full, tableMeaning, createJourneyOpenIcon(row.key)); detailRow.append(cell); table.append(tr, detailRow);
   });
 }
 
+async function loadJourneyText(key) {
+  const row = state.journeyRows?.get(key);
+  const book = row?.bookId || (row?.legacy ? legacyExperienceLocation(row.experience)?.book : null);
+  if (!book) return;
+  const setText = (source, meaning = '', unavailable = false, meaningLanguage = 'en') => {
+    document.querySelectorAll('[data-journey-detail]').forEach((detail) => {
+      if (detail.dataset.journeyDetail !== key) return;
+      const text = detail.querySelector('.journey-expanded-shloka');
+      text.textContent = unavailable ? i18n.t('diksoochi.contentUnavailable') : (source?.verse || '—');
+      const meaningNode = detail.querySelector('.journey-expanded-meaning');
+      meaningNode.textContent = meaning || '—'; meaningNode.lang = meaningLanguage;
+      detail.querySelector('.verse-source-reference')?.remove();
+      const reference = createVerseReference(source?.reference); if (reference) text.before(reference);
+    });
+  };
+  if (!collectionSource.mediaSource) { setText(null, '', true); return; }
+  try {
+    const manifest = await collectionSource.mediaSource.loadBook(book);
+    const masters = manifest.runtime_view?.verses?.masters || {};
+    if (!masters.sa) throw new Error('Verse text unavailable');
+    const readRow = async (path) => parseCollectionTable(await collectionSource.mediaSource.readText(path), null, 'verse master').rows.find((item) => item.sid === row.sid);
+    const verse = await readRow(masters.sa);
+    if (!verse) throw new Error('Verse unavailable');
+    const preferred = state.activeProfile?.contentLanguage || 'en';
+    let meaning = ''; let meaningLanguage = preferred;
+    for (const language of [...new Set([preferred, 'en'])]) {
+      if (!masters[language]) continue;
+      try { meaning = (await readRow(masters[language]))?.meaning?.trim() || ''; } catch (_) { /* Try English without hiding the Sanskrit. */ }
+      if (meaning) { meaningLanguage = language; break; }
+    }
+    setText(splitReference(verse.shloka), meaning, false, meaningLanguage);
+  } catch (_) { setText(null, '', true); }
+}
+
 async function openJourneyDetails() {
+  invalidateSavedOpen();
   const origin = visibleView();
   if (origin === 'app' || origin === 'diksoochi') {
     state.journeyReturnView = origin;
     state.journeyReturnFocus = origin === 'app' ? 'menu-button' : 'journey-details-button';
   }
-  if (collectionSource.requiresSelection) return requestLocalCollections();
   if (origin === 'app') {
     setMenuOpen(false);
     audioPlayer.pause();
+    await applyPendingMediaProjection();
   }
   showOnly('loading');
   try {
-    const [rows, savedView, dataset] = await Promise.all([
-      profileStore.getDiksoochiDetails(state.activeProfile.pid),
-      profileStore.getJourneyView(state.activeProfile.pid),
-      state.journeyDataset ? Promise.resolve(state.journeyDataset) : collectionSource.loadExperience(distribution().journeyExperience)
+    const [allRows, savedView] = await Promise.all([
+      profileStore.getStageBHistory(state.activeProfile.pid),
+      profileStore.getJourneyView(state.activeProfile.pid)
     ]);
-    state.journeyDataset = dataset;
+    const rows = allRows.filter((row) => row.legacy || row.productId === state.activeProductId);
     state.expandedJourneySid = null;
-    state.focusedJourneySid = rows[0]?.sid || null;
-    renderJourneyDetails(rows, dataset);
+    state.focusedJourneySid = rows[0]?.key || null;
+    renderJourneyDetails(rows);
     setJourneyView(savedView || (matchMedia('(max-width: 700px)').matches ? 'cards' : 'table'), { save: false });
     showOnly('journey-details');
   } catch (error) {
@@ -5912,8 +6346,9 @@ function syncHomeCollectionSource() {
   }
   document.getElementById('home-collections-error').textContent = '';
   document.querySelectorAll('#continue-journey-link, [data-experience-card]').forEach((link) => {
-    link.classList.toggle('needs-collections', !ready);
-    link.setAttribute('aria-disabled', String(!ready));
+    const canQueue = link.id === 'continue-journey-link' && link.dataset.savedPosition === 'true';
+    link.classList.toggle('needs-collections', !ready && !canQueue);
+    link.setAttribute('aria-disabled', String(!ready && !canQueue));
   });
 }
 
@@ -5949,7 +6384,7 @@ function renderProductPills() {
   if (!list) return;
   list.replaceChildren(...products.map((product) => {
     const button = document.createElement('button');
-    const label = productLabel(product, state.activeProfile?.contentLanguage || state.language);
+    const label = productLabel(product, state.activeProfile?.interfaceLanguage || i18n.language || 'en');
     button.type = 'button';
     button.className = 'product-pill';
     button.dataset.productId = product.id;
@@ -5962,13 +6397,24 @@ function renderProductPills() {
   }));
 }
 
+function experienceForBook(id, bookId = '') {
+  const base = getExperience(id);
+  const item = activeProduct()?.books?.find((book) => book.id === bookId)?.experiences.find((entry) => entry.id === id);
+  if (!base || !item) return base;
+  return makeExperience({ ...base, ...item, panels: base.panels });
+}
+
 function renderExperienceCards() {
-  document.getElementById('experience-list').replaceChildren(...availableExperiences().map(([id, experience]) => {
+  const selected = selectedMediaBook();
+  const allowed = selected ? new Set(selected.experiences.map((item) => item.id)) : null;
+  document.getElementById('experience-list').replaceChildren(...availableExperiences().filter(([id]) => !allowed || allowed.has(id)).map(([id, experience]) => {
+    const mediaExperience = selected?.experiences.find((item) => item.id === id);
+    if (mediaExperience) experience = { ...experience, ...mediaExperience, kickerKey: '', noteKey: '', descriptionKey: '', featuresKey: '' };
     const link = document.createElement('a');
     link.className = `experience-link ${experience.cardClass || ''}`.trim();
     link.id = id + '-link';
     link.dataset.experienceCard = id;
-    link.href = `?product=${encodeURIComponent(state.activeProductId)}&play=${encodeURIComponent(id)}`;
+    link.href = `?product=${encodeURIComponent(state.activeProductId)}&play=${encodeURIComponent(id)}${selected ? `&book=${encodeURIComponent(selected.id)}&collection=${encodeURIComponent(selected.id)}` : ''}`;
     link.style.setProperty('--experience-card-image', cssUrl(experience.cardImage));
     const kicker = document.createElement('small');
     kicker.textContent = experienceText(experience, 'kicker');
@@ -5993,6 +6439,7 @@ function activateDistribution(input) {
   aboutDialog.setBranding(appConfig.branding || {});
   renderExperienceCards();
   renderProductPills();
+  renderBookPills();
   buildLanguageOptions();
   return configured;
 }
@@ -6009,11 +6456,13 @@ function buildLanguageOptions() {
   }));
 }
 
-function activateProduct(productId, { updateUrl = true } = {}) {
+function activateProduct(productId, { updateUrl = true, preserveSavedOpen = false } = {}) {
+  if (!preserveSavedOpen) invalidateSavedOpen();
   const product = products.find((entry) => entry.id === productId);
   if (!product || !product.config) return null;
   state.dataset?.release?.();
   state.dataset = null;
+  state.experienceResumes.clear();
   state.renderer?.destroy?.();
   state.renderer = null;
   collectionSource.clear();
@@ -6034,6 +6483,7 @@ function activateProduct(productId, { updateUrl = true } = {}) {
     url.searchParams.delete('play');
     url.searchParams.delete('sid');
     url.searchParams.delete('collection');
+    url.searchParams.delete('book');
     history.replaceState({}, '', url);
   }
   syncHomeCollectionSource();
@@ -6060,13 +6510,22 @@ function requestLocalCollections() {
   document.getElementById('home-collections-button').focus({ preventScroll: true });
 }
 
-function openHomeExperience(link) {
+async function openHomeExperience(link) {
+  if (link.dataset.unsupported === 'true') { await pwa.checkForUpdate({ force: true }); if (pwa.registration?.waiting) pwa.applyUpdate(); else pwa.showStatus(i18n.t('navigation.updateRequired')); return; }
+  invalidateSavedOpen();
+  if (link.id === 'continue-journey-link' && link.dataset.savedPosition === 'true') {
+    const intent = savedOpenRequest; const profileId = state.activeProfile.pid;
+    const position = chooseContinue(await profileStore.getResume(profileId));
+    if (intent !== savedOpenRequest || state.activeProfile?.pid !== profileId) return;
+    if (position) return openSavedPosition(position, { busyTarget: link });
+  }
   if (collectionSource.requiresSelection) return requestLocalCollections();
   const destination = new URL(link.href, location.href);
   const destinationProduct = destination.searchParams.get('product');
   if (destinationProduct && destinationProduct !== state.activeProductId) activateProduct(destinationProduct, { updateUrl: false });
   play = destination.searchParams.get('play');
   requestedSid = destination.searchParams.get('sid');
+  requestedCollection = destination.searchParams.get('book') || destination.searchParams.get('collection');
   requestedLanguage = destination.searchParams.get('lang');
   history.replaceState(null, '', destination);
   startRequestedExperience();
@@ -6080,15 +6539,14 @@ async function useSelectedCollections(fileList) {
   section.setAttribute('aria-busy', 'true');
   try {
     await collectionSource.selectMediaFiles(fileList);
+    mediaProjection = null;
     if (request !== mediaSelectionRequest) return false;
     state.journeyDataset = null;
-    await collectionSource.loadExperience(distribution().journeyExperience);
+    if (!state.pendingLocalDestination) await collectionSource.loadExperience(distribution().journeyExperience);
     if (request !== mediaSelectionRequest) return false;
     syncHomeCollectionSource();
     if (state.pendingLocalDestination) {
-      ({ play, requestedSid, requestedLanguage } = state.pendingLocalDestination);
-      state.pendingLocalDestination = null;
-      await startRequestedExperience();
+      await resumePendingLocalDestination();
       return true;
     }
     await startRequestedExperience();
@@ -6111,15 +6569,14 @@ async function useSelectedCollectionsDirectory(handle, { remember = true } = {})
   section.setAttribute('aria-busy', 'true');
   try {
     await collectionSource.selectMediaDirectory(handle);
+    mediaProjection = null;
     if (request !== mediaSelectionRequest) return false;
     state.journeyDataset = null;
-    await collectionSource.loadExperience(distribution().journeyExperience);
+    if (!state.pendingLocalDestination) await collectionSource.loadExperience(distribution().journeyExperience);
     if (request !== mediaSelectionRequest) return false;
     syncHomeCollectionSource();
     if (state.pendingLocalDestination) {
-      ({ play, requestedSid, requestedLanguage } = state.pendingLocalDestination);
-      state.pendingLocalDestination = null;
-      await startRequestedExperience();
+      await resumePendingLocalDestination();
       if (remember) {
         try { rememberedMediaFolder = await mediaFolderStore.remember(handle); } catch (_) { rememberedMediaFolder = null; }
       }
@@ -6212,6 +6669,7 @@ function updateProfileUrl() {
 }
 
 async function activateProfile(profile) {
+  invalidateSavedOpen();
   if (state.activeProfile?.pid !== profile.pid) state.experienceResumes.clear();
   state.activeProfile = profile;
   syncAnalyticsIdentity(profile);
@@ -6230,7 +6688,7 @@ async function createProfile(profile, { attached = false } = {}) {
   await activateProfile(profile);
   if (attached) await profileStore.setDefaultPid(profile.pid);
   emitEvent('profile_created', { details: { source: attached ? 'gitajyoti_attachment' : 'local' } });
-  if (location.protocol === 'file:' && explicitLocationRequested && play) return startRequestedExperience();
+  if (explicitLocationRequested && play) { state.locationSource = 'deep_link'; return startRequestedExperience(); }
   goToExperienceSelection(profile, { source: 'profile_created' });
 }
 
@@ -6263,6 +6721,7 @@ async function handleProfileChange(profile, options = {}) {
 }
 
 function goToExperienceSelection(profile = state.activeProfile, { source = 'home', track = true } = {}) {
+  invalidateSavedOpen();
   play = null;
   requestedSid = null;
   requestedLanguage = profile?.contentLanguage || 'en';
@@ -6284,19 +6743,159 @@ function goToExperienceSelection(profile = state.activeProfile, { source = 'home
   startRequestedExperience();
 }
 
+function chooseSavedBook(books) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement('dialog'); dialog.className = 'status-card'; dialog.setAttribute('aria-label', i18n.t('diksoochi.chooseBook'));
+    const title = document.createElement('h2'); title.textContent = i18n.t('diksoochi.chooseBook'); dialog.append(title);
+    const finish = (book) => { dialog.close(); dialog.remove(); resolve(book); };
+    for (const book of books) { const button = document.createElement('button'); button.type = 'button'; button.className = 'retry-button'; button.dataset.bookId = book; button.textContent = products.flatMap((product) => product.books || []).find((entry) => entry.id === book)?.name || book.replaceAll('-', ' '); button.addEventListener('click', () => finish(book)); dialog.append(button); }
+    const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'retry-button'; cancel.textContent = i18n.t('common.cancel'); cancel.addEventListener('click', () => finish(null)); dialog.append(cancel);
+    dialog.addEventListener('cancel', (event) => { event.preventDefault(); finish(null); }); document.body.append(dialog); dialog.showModal();
+  });
+}
+
+function isolatedDestinationSource(product, book) {
+  const collectionRoot = product.collectionRoot || 'data/collections';
+  const dataRoot = collectionRoot.replace(/\/collections$/, '');
+  const productPrefix = product.path ? `products/${product.path}/` : '';
+  const productTextReader = async (url) => {
+    const key = String(url).replace(/^\.\//, '');
+    const marker = key.indexOf('/data/experiences/');
+    const relative = marker >= 0 ? key.slice(marker + 1) : (productPrefix && key.startsWith(productPrefix) ? key.slice(productPrefix.length) : key);
+    const bundled = globalThis.__MYGITA_PRODUCT_TEXT__?.[product.id];
+    if (bundled && Object.hasOwn(bundled, relative)) return bundled[relative];
+    if (location.protocol === 'file:') return collectionSource.productText(relative);
+    const resolved = relative.startsWith('data/') ? `${dataRoot}/${relative.slice(5)}` : key;
+    const response = await fetch(new URL(resolved, document.baseURI));
+    if (!response.ok) throw new Error(`Could not load ${relative} (HTTP ${response.status}).`);
+    return response.text();
+  };
+  const staged = new CollectionSource({ protocol: location.protocol, version: appVersion, bookForExperience: () => book, productTextReader,
+    productMediaResolver: (value) => new URL(productPrefix + String(value).replace(/^\.\//, ''), document.baseURI).href });
+  staged.mediaSource = collectionSource.mediaSource;
+  return staged;
+}
+
+async function resumePendingLocalDestination() {
+  const pending = state.pendingLocalDestination;
+  if (!pending) return false;
+  state.pendingLocalDestination = null;
+  if (pending.savedPosition) return openSavedPosition(pending.savedPosition);
+  if (pending.product && pending.product !== state.activeProductId) activateProduct(pending.product, { updateUrl: false });
+  ({ play, requestedSid, requestedLanguage, requestedCollection } = pending);
+  await startRequestedExperience(); return true;
+}
+
+async function openSavedPosition(position, { askBook = true, startup = false, busyTarget = null } = {}) {
+  const request = ++savedOpenRequest;
+  const profileId = state.activeProfile?.pid;
+  const profileCreatedAt = state.activeProfile?.createdAt;
+  const current = () => request === savedOpenRequest && state.activeProfile?.pid === profileId
+    && state.activeProfile?.createdAt === profileCreatedAt;
+  const busy = busyTarget ? [...document.querySelectorAll('[data-journey-open]')].filter((node) => node.dataset.journeyOpen === busyTarget.dataset?.journeyOpen) : [];
+  if (busyTarget && !busy.length) busy.push(busyTarget);
+  busy.forEach((node) => { node.setAttribute('aria-busy', 'true'); node.classList.add('saved-open-busy'); });
+  const finish = () => { if (request === savedOpenRequest) busy.forEach((node) => { node.removeAttribute('aria-busy'); node.classList.remove('saved-open-busy'); }); };
+  const origin = visibleView();
+  if (origin === 'app' && (position.experience !== play || (position.book && position.book !== state.collectionId) || (position.product && position.product !== state.activeProductId))) await applyPendingMediaProjection();
+  let committed = false; let committedRequest = null; let coreDataset = null; let committedProductId = null;
+  const hydrationCurrent = () => committed && experienceLoadRequest === committedRequest
+    && state.activeProfile?.pid === profileId && state.activeProfile?.createdAt === profileCreatedAt
+    && state.activeProductId === committedProductId && state.dataset === coreDataset;
+  try {
+    const source = collectionSource.mediaSource;
+    if (source && !stageAInspections.has(source)) scheduleStageAInspection();
+    if (source && stageAInspections.has(source)) {
+      const result = await stageAInspections.get(source).promise;
+      if (!current() || source !== collectionSource.mediaSource) return false;
+      if (!result?.snapshot && result?.status !== 'legacy') { play = null; showOnly('diksoochi'); showMediaConnectionPrompt(source); return false; }
+    }
+    if (!current() || (source && source !== collectionSource.mediaSource)) return false;
+    const availableProducts = mediaProjection?.products || products;
+    const product = position.product ? availableProducts.find((item) => item.id === position.product && item.config) : availableProducts.find((item) => item.config?.experiences?.some((entry) => entry.id === position.experience && (entry.bookId === position.book || entry.bookIds?.includes(position.book))));
+    const experience = product?.config?.experiences?.find((item) => item.id === position.experience && item.available !== false);
+    if (!experience) { if (current()) pwa.showStatus(i18n.t('diksoochi.experienceUnavailable')); return false; }
+    const books = experience.bookIds?.length ? experience.bookIds : [experience.bookId].filter(Boolean);
+    let book = position.book;
+    if (!book) {
+      if (!askBook) return false;
+      book = await chooseSavedBook(books);
+      if (!current() || !book) return false;
+    }
+    if (!books.includes(book) || (product.books && !product.books.find((entry) => entry.id === book)?.experiences.some((entry) => entry.id === position.experience && entry.supported))) { if (current()) pwa.showStatus(i18n.t('diksoochi.bookUnavailable')); return false; }
+    if (collectionSource.requiresSelection) {
+      state.pendingLocalDestination = { savedPosition: { ...position, product: product.id, book } };
+      if (!startup) requestLocalCollections();
+      return false;
+    }
+    if (startup) showOnly('loading');
+    const staged = isolatedDestinationSource(product, book);
+    const commitCore = async (dataset) => {
+      if (!current()) { dataset.release?.(); return; }
+      if (!dataset.rows.some((row) => row.sid === position.sid)) { dataset.release?.(); throw new Error('SAVED_VERSE_UNAVAILABLE'); }
+      if (mediaProjection?.products) products = mediaProjection.products;
+      if (product.id !== state.activeProductId) activateProduct(product.id, { updateUrl: false, preserveSavedOpen: true });
+      else if (product.config !== distribution()) activateDistribution(product.config);
+      if (!current()) { dataset.release?.(); return; }
+      play = position.experience; requestedSid = position.sid; requestedCollection = book;
+      requestedLanguage = position.language || state.activeProfile.contentLanguage; state.locationSource = 'resume';
+      committedRequest = ++experienceLoadRequest;
+      committedProductId = product.id;
+      coreDataset = dataset;
+      const started = await startPlayer(dataset, experienceForBook(play, book), { sid: position.sid, isCurrent: current });
+      if (!started || !current()) return;
+      committed = true;
+    };
+    const dataset = await staged.loadExperience(position.experience, { collectionId: book, onCoreReady: commitCore });
+    if (!committed) {
+      if (!current()) { dataset.release?.(); return false; }
+      await commitCore(dataset);
+    }
+    if (!hydrationCurrent()) { dataset.release?.(); return false; }
+    collectionSource.cache.set(`${position.experience}:${book}`, dataset);
+    if (coreDataset !== dataset) await hydratePlayer(dataset, committedRequest, { isCurrent: hydrationCurrent });
+    return true;
+  } catch (error) {
+    if (committed) {
+      if (!hydrationCurrent()) return false;
+      coreDataset.hydrating = false; document.documentElement.dataset.contentHydrating = 'false';
+      return true;
+    }
+    if (!current()) return false;
+    if (error?.code === 'KIT_UPDATE_REQUIRED') { pwa.requireUpdate(error.minimumKitVersion); showOnly('required-update'); return false; }
+    if (startup) showOnly(origin === 'loading' ? 'diksoochi' : origin);
+    pwa.showStatus(i18n.t(error?.message === 'SAVED_VERSE_UNAVAILABLE' ? 'diksoochi.verseUnavailable' : (navigator.onLine ? 'diksoochi.contentUnavailable' : 'diksoochi.offlineUnavailable')));
+    return false;
+  } finally { finish(); }
+}
+
+async function openJourneyRow(key, busyTarget = null) {
+  const row = state.journeyRows?.get(key); if (!row) return;
+  const experience = row.experienceId || row.experience;
+  const location = row.legacy ? legacyExperienceLocation(experience) : { product: row.productId, book: row.bookId };
+  if (!location) { pwa.showStatus(i18n.t('diksoochi.experienceUnavailable')); return; }
+  await openSavedPosition({ ...location, experience, sid: row.sid }, { busyTarget });
+}
+
 async function openProfileLocation(profile, { honorExplicit = false } = {}) {
   if (honorExplicit && explicitLocationRequested) {
     state.locationSource = 'deep_link';
     return startRequestedExperience();
   }
+  showOnly('loading');
+  const intent = savedOpenRequest;
   const resume = await profileStore.getResume(profile.pid);
-  requestedLanguage = resume?.language || profile.contentLanguage;
-  if (resume?.view === 'experience') {
-    if (resume.product && resume.product !== state.activeProductId) activateProduct(resume.product, { updateUrl: false });
-    play = resume.experience;
-    requestedSid = resume.sid;
-    state.locationSource = 'resume';
-    return startRequestedExperience();
+  mediaResumeRecord = resume;
+  mediaSavedSelections = resume?.s25b?.selected || {};
+  if (intent !== savedOpenRequest || state.activeProfile?.pid !== profile.pid) return;
+  const position = chooseContinue(resume);
+  requestedLanguage = position?.language || profile.contentLanguage;
+  if (chooseLastView(resume) === 'experience' && position?.book) {
+    const pendingOpen = openSavedPosition(position, { askBook: false, startup: true });
+    const openIntent = savedOpenRequest;
+    const opened = await pendingOpen;
+    if (opened || openIntent !== savedOpenRequest || state.activeProfile?.pid !== profile.pid) return;
+    if (state.pendingLocalDestination) { play = null; await startRequestedExperience(); requestLocalCollections(); return; }
   }
   const selectedProduct = await profileStore.getSelectedProduct(profile.pid);
   if (selectedProduct && selectedProduct !== state.activeProductId && products.some((product) => product.id === selectedProduct)) {
@@ -6306,7 +6905,9 @@ async function openProfileLocation(profile, { honorExplicit = false } = {}) {
 }
 
 async function openProfileForm(profile = null, { focusPreferences = false } = {}) {
+  invalidateSavedOpen();
   state.profileReturnView = visibleView();
+  if (state.profileReturnView === 'app') await applyPendingMediaProjection();
   closeOverlays({ restoreFocus: false });
   await profileUI.showForm(profile, { focusPreferences });
   document.getElementById('profile-dob').max = new Date().toISOString().slice(0, 10);
@@ -6314,8 +6915,10 @@ async function openProfileForm(profile = null, { focusPreferences = false } = {}
 }
 
 async function openProfileSelection({ switching = true } = {}) {
+  invalidateSavedOpen();
   state.profileReturnView = visibleView();
   state.profileSelectionMode = switching ? 'switch' : 'initial';
+  if (state.profileReturnView === 'app') await applyPendingMediaProjection();
   closeOverlays({ restoreFocus: false });
   await profileUI.showSelection({ switching });
   showOnly('profile-selection');
@@ -6397,20 +7000,26 @@ function closeHomeExperienceDetail({ focus = false } = {}) {
 }
 
 function showHomeExperienceDetail(link) {
+  invalidateSavedOpen();
   const experienceId = link.dataset.experienceCard;
-  const detail = getExperience(experienceId);
+  const definition = getExperience(experienceId);
+  const item = selectedMediaBook()?.experiences.find((entry) => entry.id === experienceId);
+  const detail = item ? { ...definition, ...item, kickerKey: '', noteKey: '', descriptionKey: '', featuresKey: '' } : definition;
   const panel = document.getElementById('experience-detail');
   document.querySelectorAll('[data-experience-card]').forEach((card) => card.classList.toggle('active', card === link));
   panel.dataset.experience = experienceId;
   document.getElementById('experience-detail-kicker').textContent = experienceText(detail, 'kicker');
-  document.getElementById('experience-detail-title').textContent = getExperience(experienceId).label;
+  document.getElementById('experience-detail-title').textContent = detail.label;
   document.getElementById('experience-detail-description').textContent = experienceText(detail, 'description');
   document.getElementById('experience-detail-features').replaceChildren(...experienceText(detail, 'features').split('|').filter(Boolean).map((text) => {
     const item = document.createElement('li');
     item.textContent = text;
     return item;
   }));
-  document.getElementById('experience-detail-action').href = link.href;
+  const action = document.getElementById('experience-detail-action');
+  action.href = link.href;
+  action.dataset.unsupported = String(detail.supported === false);
+  action.querySelector('span').textContent = detail.supported === false ? i18n.t('navigation.updateRequired') : i18n.t('diksoochi.continue');
   document.querySelector('#experience-detail .experience-detail-art').style.backgroundImage = cssUrl(detail.cardImage);
   panel.hidden = false;
   // The detail is below the experience cards. Move it into view immediately so
@@ -6419,17 +7028,50 @@ function showHomeExperienceDetail(link) {
 }
 
 async function startRequestedExperience() {
+  if (collectionSource.hasPendingMediaUpdate && state.dataset && play && play !== state.dataset.experience?.id) await applyPendingMediaProjection();
+  const source = collectionSource.mediaSource;
+  if (source && !stageAInspections.has(source)) scheduleStageAInspection();
+  const inspection = source && stageAInspections.get(source);
+  if (!play && inspection?.complete && !inspection.result?.snapshot && inspection.result?.status !== 'legacy') { showOnly('diksoochi'); showMediaConnectionPrompt(source); return; }
+  if (!play && inspection && !inspection.complete) {
+    document.getElementById('product-list').replaceChildren(); document.getElementById('book-list').replaceChildren(); document.getElementById('experience-list').replaceChildren();
+    document.getElementById('continue-journey-link').hidden = true; return showOnly('diksoochi');
+  }
+  if (play && inspection) {
+    const result = await inspection.promise;
+    if (source !== collectionSource.mediaSource) return;
+    if (!result?.snapshot && result?.status !== 'legacy') { play = null; requestedSid = null; showOnly('diksoochi'); showMediaConnectionPrompt(source); return; }
+  }
+  if (source && source !== collectionSource.mediaSource) return;
+  if (mediaProjection && !mediaProjection.products.length) {
+    if (play) return showError(i18n.t('diksoochi.experienceUnavailable'));
+    document.getElementById('product-list').replaceChildren(); document.getElementById('book-list').replaceChildren(); document.getElementById('experience-list').replaceChildren();
+    document.getElementById('continue-journey-link').hidden = true; return showOnly('diksoochi');
+  }
+  if (play && mediaProjection?.products) {
+    const requested = params.has('product') ? requestedProduct : null;
+    const eligible = products.filter((product) => product.books?.some((book) => (!requestedCollection || book.id === requestedCollection) && book.experiences.some((entry) => entry.id === play)));
+    const target = requested ? products.find((product) => product.id === requested) : (eligible.find((product) => product.id === state.activeProductId) || eligible[0]);
+    if (!target || !eligible.some((product) => product.id === target.id)) return showError(i18n.t('diksoochi.experienceUnavailable'));
+    if (target.id !== state.activeProductId) {
+      const saved = { play, requestedSid, requestedCollection, requestedLanguage, requestedProduct };
+      activateProduct(target.id, { updateUrl: false });
+      ({ play, requestedSid, requestedCollection, requestedLanguage, requestedProduct } = saved);
+    }
+  }
   renderProductPills();
-  const experienceIds = availableExperiences().map(([id]) => id);
+  const selected = selectedMediaBook();
+  const visibleIds = selected ? new Set(selected.experiences.map((item) => item.id)) : null;
+  const experienceIds = availableExperiences().map(([id]) => id).filter((id) => !visibleIds || visibleIds.has(id));
   if (!experienceIds.length && collectionSource.requiresSelection) {
-    state.pendingLocalDestination = { play, requestedSid, requestedLanguage };
+    state.pendingLocalDestination = { play, requestedSid, requestedLanguage, requestedCollection, product: state.activeProductId };
     play = null;
     requestedSid = null;
     return requestLocalCollections();
   }
   const resumes = new Map(await Promise.all(experienceIds.map(async (experienceId) => [
     experienceId,
-    state.experienceResumes.get(`${state.activeProductId}:${experienceId}`) || await profileStore.getExperienceResume(state.activeProfile.pid, experienceId, state.activeProductId)
+    await profileStore.getExperienceResume(state.activeProfile.pid, experienceId, state.activeProductId, getExperience(experienceId)?.bookId || '')
   ])));
   const chooserUrls = new Map(experienceIds.map((experienceId) => {
     const resume = resumes.get(experienceId);
@@ -6439,34 +7081,45 @@ async function startRequestedExperience() {
     chooserUrl.searchParams.delete('view');
     if (resume?.sid) chooserUrl.searchParams.set('sid', resume.sid);
     else chooserUrl.searchParams.delete('sid');
+    if (selected?.id || resume?.book) { chooserUrl.searchParams.set('book', selected?.id || resume.book); chooserUrl.searchParams.set('collection', selected?.id || resume.book); }
+    else { chooserUrl.searchParams.delete('book'); chooserUrl.searchParams.delete('collection'); }
     chooserUrl.searchParams.delete('pid');
     const language = resume?.language || (distribution().languages.content.includes(requestedLanguage) ? requestedLanguage : state.activeProfile.contentLanguage);
     if (language && language !== distribution().languages.defaultContent) chooserUrl.searchParams.set('lang', language);
     else chooserUrl.searchParams.delete('lang');
-    document.getElementById(experienceId + '-link').href = chooserUrl.href;
+    const card = document.getElementById(experienceId + '-link');
+    if (card) card.href = chooserUrl.href;
     return [experienceId, chooserUrl];
   }));
   const latest = await profileStore.getResume(state.activeProfile.pid);
-  const latestPoint = latest?.lastExperience || (latest?.view === 'experience' ? latest : null);
+  mediaResumeRecord = latest;
+  mediaSavedSelections = latest?.s25b?.selected || {};
+  const rememberedBook = latest?.s25b?.selected?.[state.activeProductId]?.book;
+  if (rememberedBook && !mediaBookSelection.has(mediaBookSelectionKey(state.activeProductId)) && activeProduct()?.books?.some((book) => book.id === rememberedBook)) {
+    mediaBookSelection.set(mediaBookSelectionKey(state.activeProductId), rememberedBook); renderBookPills(); renderExperienceCards();
+    return startRequestedExperience();
+  }
+  const latestPoint = chooseContinue(latest);
   const continueProductId = latestPoint?.product && products.some((product) => product.id === latestPoint.product)
     ? latestPoint.product : state.activeProductId;
   const continueProduct = products.find((product) => product.id === continueProductId) || activeProduct();
   const continueExperience = (continueProduct.config.experiences || []).some((experience) => experience.id === latestPoint?.experience && experience.available !== false)
     ? latestPoint.experience : continueProduct.config.defaultExperience;
   const continueDefinition = (continueProduct.config.experiences || []).find((experience) => experience.id === continueExperience) || { label: continueExperience };
-  const continueResume = continueProductId === state.activeProductId
-    ? resumes.get(continueExperience)
-    : await profileStore.getExperienceResume(state.activeProfile.pid, continueExperience, continueProductId);
+  const continueResume = latestPoint?.experience === continueExperience ? latestPoint : null;
   const chooserUrl = new URL(location.href);
   chooserUrl.searchParams.set('product', continueProductId);
   chooserUrl.searchParams.set('play', continueExperience);
   chooserUrl.searchParams.delete('view');
   if (continueResume?.sid) chooserUrl.searchParams.set('sid', continueResume.sid);
   else chooserUrl.searchParams.delete('sid');
+  if (continueResume?.book) { chooserUrl.searchParams.set('book', continueResume.book); chooserUrl.searchParams.set('collection', continueResume.book); }
+  else { chooserUrl.searchParams.delete('book'); chooserUrl.searchParams.delete('collection'); }
   chooserUrl.searchParams.delete('pid');
   const continueLink = document.getElementById('continue-journey-link');
   continueLink.href = chooserUrl.href;
   continueLink.dataset.experience = continueExperience;
+  continueLink.dataset.savedPosition = continueResume ? 'true' : 'false';
   continueLink.style.setProperty('--experience-card-image', cssUrl(continueDefinition.cardImage));
   continueLink.setAttribute('aria-label', continueResume?.sid
     ? i18n.t('diksoochi.resumeExperience', { experience: continueDefinition.label, sid: continueResume.sid })
@@ -6478,14 +7131,14 @@ async function startRequestedExperience() {
     ? i18n.t('diksoochi.shlokaLabel', { sid: continueResume.sid })
     : continueDefinition.label;
   if (!play) {
-    const summary = await profileStore.getDiksoochiSummary(state.activeProfile.pid);
+    const summary = await profileStore.getStageBSummary(state.activeProfile.pid, state.activeProductId);
     document.getElementById('diksoochi-greeting').textContent = i18n.t('diksoochi.greeting', { name: state.activeProfile.name });
     const knowSummary = document.getElementById('diksoochi-know-summary');
     const knowSummaryText = document.getElementById('diksoochi-know-summary-text');
     const journeyStatements = document.getElementById('diksoochi-journey-statements');
     const journeyEmpty = document.getElementById('diksoochi-journey-empty');
-    const hasJourneyDetails = summary.shlokas > 0;
-    knowSummaryText.textContent = hasJourneyDetails
+    const hasJourneyDetails = summary.hasRows;
+    knowSummaryText.textContent = summary.shlokas > 0
       ? i18n.t('diksoochi.knowSummary', {
           chapterText: i18n.t(summary.chapters === 1 ? 'diksoochi.chapterOne' : 'diksoochi.chapterMany', { count: summary.chapters }),
           shlokaText: i18n.t(summary.shlokas === 1 ? 'diksoochi.shlokaOne' : 'diksoochi.shlokaMany', { count: summary.shlokas })
@@ -6494,20 +7147,30 @@ async function startRequestedExperience() {
     knowSummary.hidden = !hasJourneyDetails;
     journeyStatements.hidden = !hasJourneyDetails;
     journeyEmpty.hidden = hasJourneyDetails;
-    closeHomeExperienceDetail();
+    const detail = document.getElementById('experience-detail');
+    if (!detail.hidden && !document.querySelector(`[data-experience-card="${CSS.escape(detail.dataset.experience || '')}"]`)) closeHomeExperienceDetail();
     syncHomeCollectionSource();
     return showOnly('diksoochi');
   }
 
   if (collectionSource.requiresSelection) {
-    state.pendingLocalDestination = { play, requestedSid, requestedLanguage };
+    state.pendingLocalDestination = { play, requestedSid, requestedLanguage, requestedCollection, product: state.activeProductId };
     play = null;
     requestedSid = null;
     return requestLocalCollections();
   }
 
-  const experience = getExperience(play);
-  if (!experience || !experience.available) {
+  let experience = experienceForBook(play, requestedCollection || selectedMediaBook()?.id);
+  if (experience && activeProduct()?.books?.length) {
+    const matchingBooks = activeProduct().books.filter((book) => book.experiences.some((item) => item.id === play && item.supported));
+    if (!requestedCollection && state.locationSource === 'deep_link' && (matchingBooks.length > 1 || legacyExperienceLocation(play)?.book === null)) {
+      requestedCollection = await chooseSavedBook(matchingBooks.map((book) => book.id));
+      if (!requestedCollection) return goToExperienceSelection(state.activeProfile, { source: 'cancelled_link', track: false });
+    }
+    if (requestedCollection && !matchingBooks.some((book) => book.id === requestedCollection)) return showError(i18n.t('diksoochi.experienceUnavailable'));
+    experience = experienceForBook(play, requestedCollection || matchingBooks[0]?.id);
+  }
+  if (!experience || !experience.available || !experience.supported) {
     if (state.locationSource === 'resume') {
       state.locationSource = null;
       return goToExperienceSelection(state.activeProfile, { source: 'invalid_resume' });
@@ -6515,7 +7178,6 @@ async function startRequestedExperience() {
     return showError(`The requested experience is not available in ${distribution().name}.`);
   }
 
-  if (collectionSource.applyPendingMediaUpdate()) state.dataset = null;
   showOnly('loading');
   const request = ++experienceLoadRequest;
   let coreStarted = false;
@@ -6542,11 +7204,11 @@ async function startRequestedExperience() {
   }
 }
 
-async function hydratePlayer(dataset, request) {
-  const preferred = dataset.navigation?.model
+async function hydratePlayer(dataset, request, { isCurrent = () => true } = {}) {
+  const preferred = dataset.navigation?.model && play
     ? await profileStore.getNavigationView(state.activeProfile.pid, state.activeProductId, dataset.contentSource?.bookId || dataset.collectionId || '', play).catch(() => null)
     : null;
-  if (request !== experienceLoadRequest) return;
+  if (request !== experienceLoadRequest || !isCurrent()) return;
   const sid = currentRow()?.sid;
   state.dataset = dataset;
   state.collectionId = dataset.collectionId || null;
@@ -6562,26 +7224,52 @@ async function hydratePlayer(dataset, request) {
     if (selection) state.navigationViewId = selection.viewId;
     else { state.navigationModel = null; state.navigationViewId = null; console.warn('No enabled navigation view contains the displayed verse; using chapter order.'); }
   } else if (dataset.navigation?.error) console.warn('Navigation views unavailable; using chapter order:', dataset.navigation.error);
-  buildChapterList();
-  buildCollectionList();
-  render({ trackLocation: false, trackEngagement: false });
+  if (play) {
+    buildChapterList();
+    buildCollectionList();
+    render({ trackLocation: false, trackEngagement: false });
+  }
 }
 
 function recordMediaCheck() {
   try { localStorage.setItem(MEDIA_CHECK_KEY, String(Date.now())); } catch (_) {}
 }
 
+async function applyPendingMediaProjection() {
+  const source = collectionSource.mediaSource;
+  if (!source || !collectionSource.applyPendingMediaUpdate()) return false;
+  stageAInspections.delete(source);
+  if (source.productConfiguration) {
+    await applyMediaProjection(source.productConfiguration, { force: true });
+    const result = { status: 'fresh', readerAuthority: 'app', snapshot: source.productConfiguration };
+    stageAInspections.set(source, { books: new Set(), complete: true, result, promise: Promise.resolve(result) });
+  } else { mediaProjection = null; scheduleStageAInspection(); }
+  return true;
+}
+
 async function checkForMediaUpdates({ force = false } = {}) {
-  if (!navigator.onLine || collectionSource.usesLocalFiles || !state.dataset?.contentSource?.bookId) return;
-  let checkedAt = 0; try { checkedAt = Number(localStorage.getItem(MEDIA_CHECK_KEY) || 0); } catch (_) {}
-  if (!force && checkedAt && Date.now() - checkedAt < MEDIA_CHECK_INTERVAL_MS) return;
+  if (!navigator.onLine || collectionSource.usesLocalFiles || !collectionSource.mediaSource) return;
   if (mediaCheckPromise) return mediaCheckPromise;
-  mediaCheckPromise = collectionSource.checkForMediaUpdates([state.dataset.contentSource.bookId])
-    .then(() => recordMediaCheck()).catch((error) => { if (error?.code === 'KIT_UPDATE_REQUIRED') { pwa.requireUpdate(error.minimumKitVersion); showOnly('required-update'); } }).finally(() => { mediaCheckPromise = null; });
+  const source = collectionSource.mediaSource;
+  const book = state.dataset?.contentSource?.bookId;
+  mediaCheckPromise = collectionSource.checkForMediaUpdates(book ? [book] : [])
+    .then(async (result) => {
+      recordMediaCheck();
+      if (result?.changed && source === collectionSource.mediaSource) {
+        const snapshot = source.pendingUpdate?.productConfiguration;
+        if (snapshot) {
+          try { localStorage.setItem(`${platformId}-stage-a-config:${source.label}`, JSON.stringify({ catalog: snapshot.catalog, files: [...snapshot.files] })); } catch (_) {}
+        }
+        if (!play) await applyPendingMediaProjection();
+      }
+    }).catch((error) => { if (error?.code === 'KIT_UPDATE_REQUIRED') { pwa.requireUpdate(error.minimumKitVersion); showOnly('required-update'); } else console.warn('Media refresh failed:', error); }).finally(() => { mediaCheckPromise = null; });
   return mediaCheckPromise;
 }
 
-async function startPlayer(dataset, experience, { sid = requestedSid } = {}) {
+async function startPlayer(dataset, experience, { sid = requestedSid, isCurrent = () => true } = {}) {
+  if (!isCurrent()) return false;
+  const presentation = dataset.experience?.presentation || {};
+  experience = { ...experience, ...presentation, panels: presentation.panels ? normalizePanels(presentation.panels) : experience.panels };
   if (state.renderer) state.renderer.destroy();
   state.dataset = dataset;
   document.documentElement.dataset.contentHydrating = String(Boolean(dataset.hydrating));
@@ -6594,7 +7282,9 @@ async function startPlayer(dataset, experience, { sid = requestedSid } = {}) {
   recordMediaCheck();
   const model = distribution().languages;
   state.language = model.content.includes(requestedLanguage) ? requestedLanguage : (model.content.includes(state.activeProfile.contentLanguage) ? state.activeProfile.contentLanguage : model.defaultContent);
-  state.panelLanguageOverrides = await profileStore.getPanelLanguages(state.activeProfile.pid, state.activeProductId, play).catch(() => ({}));
+  const panelLanguageOverrides = await profileStore.getPanelLanguages(state.activeProfile.pid, state.activeProductId, play).catch(() => ({}));
+  if (!isCurrent()) return false;
+  state.panelLanguageOverrides = panelLanguageOverrides;
   state.panelLanguages = resolvePanelLanguages({ panels: experience.panels, languageModel: model, preferred: state.language, overrides: state.panelLanguageOverrides, availableLanguages: Object.keys(dataset.rows?.[0]?.languages || {}).concat(model.source) });
   const requestedIndex = sid ? findSid(sid) : -1;
   if (state.locationSource === 'resume' && sid && requestedIndex < 0) {
@@ -6603,15 +7293,18 @@ async function startPlayer(dataset, experience, { sid = requestedSid } = {}) {
   }
   if (state.navigationModel) {
     const preferred = await profileStore.getNavigationView(state.activeProfile.pid, state.activeProductId, dataset.contentSource?.bookId || state.collectionId || '', play).catch(() => null);
+    if (!isCurrent()) return false;
     const selection = selectNavigationState(state.navigationModel, { viewId: preferred, sid: sid || '', mode: sid ? 'link' : 'switch' });
     if (!selection) return showError('The requested verse is not available in any navigation view.');
     state.navigationViewId = selection.viewId;
     sid = selection.sid;
   } else if (dataset.navigation?.error) console.warn('Navigation views unavailable; using chapter order:', dataset.navigation.error);
-  const gitaSaraView = play === 'gita-sara'
+  const gitaSaraView = experience.renderer === 'player-3'
     ? (await profileStore.getGitaSaraView(state.activeProfile.pid).catch(() => null)) || 'two_panel'
     : null;
-  state.renderer = await experience.load({
+  if (!isCurrent()) return false;
+  const renderer = await experience.load({
+    experience,
     translate,
     gitaSaraView,
     onGitaSaraViewChange: (view) => profileStore.setGitaSaraView(state.activeProfile.pid, view)
@@ -6621,6 +7314,8 @@ async function startPlayer(dataset, experience, { sid = requestedSid } = {}) {
         details: { view }
       }))
   });
+  if (!isCurrent()) { renderer?.destroy?.(); return false; }
+  state.renderer = renderer;
   state.renderer.mount(document.getElementById('renderer-root'));
   syncQuestionsMenu();
 
@@ -6634,6 +7329,7 @@ async function startPlayer(dataset, experience, { sid = requestedSid } = {}) {
   buildCollectionList();
   showOnly('app');
   render({ source: state.locationSource || (sid ? 'deep_link' : 'experience_selection') });
+  return true;
 }
 
 function showDataChooser(message) {
@@ -6781,8 +7477,8 @@ function updateUrl() {
   next.searchParams.set('product', state.activeProductId);
   next.searchParams.set('play', play);
   next.searchParams.set('sid', currentRow().sid);
-  if (state.collectionId) next.searchParams.set('collection', state.collectionId);
-  else next.searchParams.delete('collection');
+  if (state.collectionId) { next.searchParams.set('book', state.collectionId); next.searchParams.set('collection', state.collectionId); }
+  else { next.searchParams.delete('book'); next.searchParams.delete('collection'); }
   if (state.language !== distribution().languages.defaultContent) next.searchParams.set('lang', state.language);
   else next.searchParams.delete('lang');
   history.replaceState(null, '', next);
@@ -6793,12 +7489,6 @@ function navigate(offset, source = offset > 0 ? 'next' : 'previous') {
   if (state.navigationModel && !nextSid) return;
   const next = state.navigationModel ? findSid(nextSid) : state.index + offset;
   if (next < 0 || next >= state.dataset.rows.length) return;
-  if (collectionSource.hasPendingMediaUpdate) {
-    requestedSid = state.dataset.rows[next].sid;
-    state.locationSource = source;
-    startRequestedExperience();
-    return;
-  }
   state.index = next;
   render({ source });
   if (matchMedia('(max-width: 760px)').matches) window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -6848,6 +7538,7 @@ function setLanguage(language) {
 }
 
 function openOverlay(id) {
+  invalidateSavedOpen();
   state.overlayOpener = document.getElementById('top-menu').contains(document.activeElement)
     ? document.getElementById('menu-button')
     : document.activeElement;
@@ -6860,6 +7551,7 @@ function openOverlay(id) {
   } else if (id === 'collections-overlay') {
     requestAnimationFrame(() => (document.querySelector('.collection-button.active') || document.querySelector('.collection-button'))?.focus());
   } else if (id === 'chapters-overlay') {
+    pendingContents = null; renderContentsSelectors();
     requestAnimationFrame(() => {
       const current = document.querySelector('.chapter-button.active');
       const grouped = !document.getElementById('navigation-groups').hidden;
@@ -6914,13 +7606,6 @@ function moveMenuFocus(offset) {
 
 function selectChapterButton(button) {
   if (!button) return;
-  if (collectionSource.hasPendingMediaUpdate) {
-    requestedSid = state.dataset.rows[Number(button.dataset.index)]?.sid;
-    state.locationSource = 'chapter';
-    closeOverlays({ restoreFocus: false });
-    startRequestedExperience();
-    return;
-  }
   state.index = Number(button.dataset.index);
   closeOverlays({ restoreFocus: false });
   render({ source: 'chapter' });
@@ -6946,8 +7631,14 @@ function chooseLanguage(language) {
   setLanguage(language);
 }
 
-function goHome() {
+async function goHome() {
   setMenuOpen(false);
+  await applyPendingMediaProjection();
+  if (mediaProjection?.products) {
+    products = mediaProjection.products;
+    if (!products.some((item) => item.id === state.activeProductId)) state.activeProductId = products[0]?.id;
+    if (activeProduct()?.config) activateDistribution(activeProduct().config);
+  }
   goToExperienceSelection();
 }
 
@@ -6958,13 +7649,6 @@ function goToSid(sid) {
     const selection = selectNavigationState(state.navigationModel, { viewId: state.navigationViewId, sid: state.dataset.rows[found].sid, mode: 'link' });
     if (!selection) return false;
     if (selection.viewId !== state.navigationViewId) setNavigationView(selection.viewId, selection.sid);
-  }
-  if (collectionSource.hasPendingMediaUpdate) {
-    requestedSid = state.dataset.rows[found].sid;
-    state.locationSource = 'goto';
-    closeOverlays({ restoreFocus: false });
-    startRequestedExperience();
-    return true;
   }
   state.index = found;
   closeOverlays({ restoreFocus: false });
@@ -6983,12 +7667,65 @@ function setNavigationView(viewId, sid = currentRow()?.sid) {
   buildChapterList();
 }
 
+let pendingContents = null;
+function renderContentsSelectors() {
+  const wrapper = document.getElementById('contents-selectors');
+  if (!products.some((item) => item.books?.length) || !state.dataset) { wrapper.hidden = true; return; }
+  wrapper.hidden = false;
+  const currentBook = state.dataset.contentSource?.bookId || state.collectionId;
+  pendingContents ||= { product: state.activeProductId, book: currentBook, experience: play };
+  let product = products.find((entry) => entry.id === pendingContents.product && entry.books?.length) || products.find((entry) => entry.books?.length);
+  pendingContents.product = product.id;
+  const savedSelection = mediaSavedSelections[product.id] || {};
+  const defaultBook = mediaProjection?.graph.find((entry) => entry.id === product.id)?.defaultExperience?.bookId;
+  let book = product.books.find((entry) => entry.id === pendingContents.book) || product.books.find((entry) => entry.id === savedSelection.book) || product.books.find((entry) => entry.id === defaultBook) || product.books[0];
+  pendingContents.book = book.id;
+  const defaultPair = mediaProjection?.graph.find((entry) => entry.id === product.id)?.defaultExperience;
+  let experience = book.experiences.find((entry) => entry.id === pendingContents.experience) || book.experiences.find((entry) => entry.id === savedSelection.experiences?.[book.id]) || book.experiences.find((entry) => defaultPair?.bookId === book.id && entry.id === defaultPair.experienceId) || book.experiences.find((entry) => entry.supported) || book.experiences[0];
+  pendingContents.experience = experience.id;
+  const populate = (id, entries, selected) => {
+    const select = document.getElementById(id);
+    select.replaceChildren(...entries.map((item) => { const option = document.createElement('option'); option.value = item.id; option.textContent = item.name || item.label || item.id; return option; }));
+    select.value = selected; select.hidden = entries.length < 2;
+    const text = document.getElementById(`${id}-text`); text.hidden = entries.length !== 1; text.textContent = entries[0]?.name || entries[0]?.label || entries[0]?.id || '';
+  };
+  populate('contents-product', products.map((item) => ({ id: item.id, name: productLabel(item, i18n.language).name })), product.id);
+  populate('contents-book', product.books, book.id);
+  populate('contents-experience', book.experiences, experience.id);
+  const same = pendingContents.product === state.activeProductId && pendingContents.book === currentBook && pendingContents.experience === play;
+  const action = document.getElementById('contents-open');
+  const savedSid = mediaResumeRecord?.s25b?.positions?.[product.id]?.[book.id]?.[experience.id]?.sid;
+  action.hidden = same; action.textContent = experience.supported ? i18n.t(savedSid ? 'navigation.resumeExperience' : 'navigation.openExperience', { name: experience.label, sid: savedSid }) : i18n.t('navigation.updateRequired');
+  const grouped = state.navigationModel?.views.find((view) => view.view_id === state.navigationViewId)?.type === 'grouped';
+  document.getElementById('chapter-list').hidden = !same || Boolean(grouped);
+  document.getElementById('navigation-groups').hidden = !same || !grouped;
+  if (!same) document.getElementById('navigation-view-label').hidden = true;
+  else document.getElementById('navigation-view-label').hidden = (state.navigationModel?.views.filter((view) => String(view.enabled) === 'true').length || 0) === 0;
+}
+async function openPendingContents() {
+  if (!pendingContents) return;
+  const position = { ...pendingContents }; const product = products.find((entry) => entry.id === position.product);
+  const item = product?.books?.find((book) => book.id === position.book)?.experiences.find((entry) => entry.id === position.experience);
+  if (!item?.supported) { await pwa.checkForUpdate({ force: true }); if (pwa.registration?.waiting) pwa.applyUpdate(); else pwa.showStatus(i18n.t('navigation.updateRequired')); return; }
+  audioPlayer.pause();
+  const saved = await profileStore.getExperienceResume(state.activeProfile.pid, position.experience, position.product, position.book);
+  let sid = saved?.sid;
+  if (!sid) {
+    try { const staged = isolatedDestinationSource(product, position.book); const data = await staged.loadExperience(position.experience, { collectionId: position.book }); sid = data.rows[0]?.sid; }
+    catch (_) { pwa.showStatus(i18n.t(navigator.onLine ? 'diksoochi.contentUnavailable' : 'diksoochi.offlineUnavailable')); return; }
+  }
+  if (!sid) return;
+  if (await openSavedPosition({ ...position, sid, language: saved?.language || state.language })) { closeOverlays(); pendingContents = null; }
+}
+
 function buildChapterList() {
   const model = state.navigationModel;
   const enabledViews = model ? model.views.filter((view) => String(view.enabled) === 'true').sort((a, b) => Number(a.order) - Number(b.order)) : [];
   const select = document.getElementById('navigation-view-select');
   const label = document.getElementById('navigation-view-label');
-  label.hidden = enabledViews.length < 2;
+  label.hidden = enabledViews.length === 0;
+  select.hidden = enabledViews.length < 2;
+  document.getElementById('navigation-view-text').hidden = enabledViews.length !== 1;
   select.replaceChildren(...enabledViews.map((view) => {
     const option = document.createElement('option');
     option.value = view.view_id;
@@ -6996,9 +7733,10 @@ function buildChapterList() {
     return option;
   }));
   select.value = state.navigationViewId || '';
+  document.getElementById('navigation-view-text').textContent = enabledViews.length === 1 ? select.options[0]?.textContent || '' : '';
   const grouped = model && model.views.find((view) => view.view_id === state.navigationViewId)?.type === 'grouped';
   const title = document.getElementById('chapters-title');
-  title.textContent = grouped ? translate('navigation.contents', 'Contents') : i18n.t('dialog.chapters');
+  title.textContent = translate('navigation.contents', 'Contents');
   const groupList = document.getElementById('navigation-groups');
   const list = document.getElementById('chapter-list');
   groupList.hidden = !grouped;
@@ -7067,7 +7805,7 @@ function buildChapterList() {
     button.append(number, name);
     list.appendChild(button);
   });
-  const multiple = chapters.length > 1 || enabledViews.length > 1;
+  const multiple = chapters.length > 1 || enabledViews.length > 1 || products.some((product) => product.books?.length);
   document.getElementById('chapter-trigger').hidden = !multiple;
   document.getElementById('chapters-button').hidden = !multiple;
 }
@@ -7089,7 +7827,7 @@ function collectionSymbol(collection) {
 
 function buildCollectionList() {
   const collections = state.dataset.collections || [];
-  const multiple = collections.length > 1;
+  const multiple = collections.length > 1 && !products.some((product) => product.books?.length);
   document.getElementById('collection-trigger').hidden = !multiple;
   document.getElementById('collections-button').hidden = !multiple;
   const list = document.getElementById('collection-list');
@@ -7121,6 +7859,7 @@ function updateCollectionUi() {
 }
 
 async function selectCollection(collectionId) {
+  invalidateSavedOpen();
   if (!collectionId || collectionId === state.collectionId) return;
   closeOverlays({ restoreFocus: false });
   showOnly('loading');
@@ -7219,6 +7958,7 @@ function bindEvents() {
     }
   });
   document.getElementById('retry-data-button').addEventListener('click', startRequestedExperience);
+  document.getElementById('error-home-button').addEventListener('click', goHome);
   document.getElementById('home-collections-input').addEventListener('change', (event) => {
     const input = event.currentTarget;
     const selection = useSelectedCollections(input.files);
@@ -7245,18 +7985,30 @@ function bindEvents() {
     if (state.activeProfile) await profileStore.setSelectedProduct(state.activeProfile.pid, button.dataset.productId);
     await startRequestedExperience();
   });
+  document.getElementById('book-list').addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-book-id]'); if (!button) return;
+    mediaBookSelection.set(mediaBookSelectionKey(state.activeProductId), button.dataset.bookId);
+    renderBookPills(); renderExperienceCards(); await startRequestedExperience();
+  });
   document.getElementById('experience-detail-close').addEventListener('click', () => closeHomeExperienceDetail({ focus: true }));
   updateDeviceLayout();
   document.getElementById('menu-button').addEventListener('click', (event) => { event.stopPropagation(); toggleMenu(); });
   document.getElementById('collection-trigger').addEventListener('click', () => openOverlay('collections-overlay'));
   document.getElementById('collections-button').addEventListener('click', () => openOverlay('collections-overlay'));
+  ['contents-product', 'contents-book', 'contents-experience'].forEach((id) => document.getElementById(id).addEventListener('change', (event) => {
+    const key = id.slice('contents-'.length); pendingContents[key] = event.target.value;
+    if (key === 'product') { pendingContents.book = ''; pendingContents.experience = ''; }
+    if (key === 'book') pendingContents.experience = '';
+    renderContentsSelectors();
+  }));
+  document.getElementById('contents-open').addEventListener('click', openPendingContents);
   document.getElementById('chapter-trigger').addEventListener('click', () => openOverlay('chapters-overlay'));
   document.getElementById('goto-button').addEventListener('click', () => openOverlay('goto-overlay'));
   document.getElementById('footer-goto-button').addEventListener('click', () => openOverlay('goto-overlay'));
   document.getElementById('chapters-button').addEventListener('click', () => openOverlay('chapters-overlay'));
   document.getElementById('help-button').addEventListener('click', () => openOverlay('help-overlay'));
-  document.getElementById('about-button').addEventListener('click', (event) => aboutDialog.open(event.currentTarget));
-  document.querySelectorAll('[data-about]').forEach((button) => button.addEventListener('click', (event) => aboutDialog.open(event.currentTarget)));
+  document.getElementById('about-button').addEventListener('click', (event) => { invalidateSavedOpen(); aboutDialog.open(event.currentTarget); });
+  document.querySelectorAll('[data-about]').forEach((button) => button.addEventListener('click', (event) => { invalidateSavedOpen(); aboutDialog.open(event.currentTarget); }));
   document.querySelectorAll('[data-analytics-info]').forEach((button) => button.addEventListener('click', () => openOverlay('analytics-info-overlay')));
   document.getElementById('language-button').addEventListener('click', () => openOverlay('language-overlay'));
   document.getElementById('questions-button').addEventListener('click', toggleQuestions);
@@ -7266,8 +8018,10 @@ function bindEvents() {
   document.getElementById('journey-back-button').addEventListener('click', returnFromJourney);
   document.querySelectorAll('[data-journey-view]').forEach((button) => button.addEventListener('click', () => setJourneyView(button.dataset.journeyView)));
   ['journey-cards', 'journey-table-body'].forEach((id) => document.getElementById(id).addEventListener('click', (event) => {
-    const item = event.target.closest('[data-journey-sid]');
-    if (item) toggleJourneyItem(item.dataset.journeySid);
+    const open = event.target.closest('[data-journey-open]');
+    if (open) { event.stopPropagation(); openJourneyRow(open.dataset.journeyOpen, open); return; }
+    const item = event.target.closest('[data-journey-key]');
+    if (item) toggleJourneyItem(item.dataset.journeyKey);
   }));
   document.querySelectorAll('[data-profile-pill]').forEach((button) => button.addEventListener('click', () => openOverlay('profile-menu-overlay')));
   document.getElementById('profile-preferences-button').addEventListener('click', () => openProfileForm(state.activeProfile, { focusPreferences: true }));
@@ -7324,7 +8078,14 @@ function bindEvents() {
     if (document.visibilityState === 'visible') checkForMediaUpdates();
   });
   window.addEventListener('online', () => checkForMediaUpdates());
+  window.addEventListener('pageshow', () => checkForMediaUpdates());
   document.addEventListener('keydown', (event) => {
+    const contents = document.getElementById('chapters-overlay');
+    if (event.key === 'Tab' && !contents.hidden) {
+      const controls = [...contents.querySelectorAll('button:not([disabled]), select:not([disabled]), a[href], [tabindex="0"]')].filter((node) => node.getClientRects().length);
+      if (controls.length && event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls.at(-1).focus(); return; }
+      if (controls.length && !event.shiftKey && document.activeElement === controls.at(-1)) { event.preventDefault(); controls[0].focus(); return; }
+    }
     if (event.key === 'Escape' && closeOverlays()) {
       event.preventDefault();
       return;

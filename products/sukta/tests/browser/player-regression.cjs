@@ -134,16 +134,16 @@ async function runCollection(browser, item, sids, peers, chapterCount) {
     assert.equal(await page.locator('[data-app-name]').first().innerText(), 'MyGita');
     if (peers.length > 1 && collection === peers[0].book) {
       const other = peers[1].book;
-      assert.equal(await page.locator('#collection-trigger').isVisible(), true, 'multiple collections expose the shared collection pill');
-      assert.equal(await page.locator('#chapter-trigger').isVisible(), chapterCount > 1, 'the chapter pill follows the current chapter registry');
-      await page.keyboard.press('b');
-      assert.equal(await page.locator('#collections-overlay').isVisible(), true, 'B opens the collection chooser');
-      assert.equal(await page.locator('.collection-button').count(), peers.length);
-      await page.locator(`.collection-button[data-collection-id="${other}"]`).click();
-      await page.locator('.verse-chant-panels').waitFor();
+      assert.equal(await page.locator('#collection-trigger').isVisible(), false, 'the old collection selector is replaced by Contents');
+      assert.equal(await page.locator('#chapter-trigger').isVisible(), true, 'Contents is available for single-chapter books');
+      await page.keyboard.press('c');
+      assert.equal(await page.locator('#chapters-overlay').isVisible(), true);
+      const before = page.url();
+      await page.locator('#contents-book').selectOption(other);
+      assert.equal(page.url(), before, 'changing the pending book does not navigate');
+      await page.locator('#contents-open').click();
+      await page.waitForFunction((id) => document.documentElement.dataset.contentBook === id, other);
       assert.equal(new URL(page.url()).searchParams.get('collection'), other);
-      assert.ok(await page.locator('#collection-title').innerText());
-      assert.ok(await page.locator('#collection-trigger').getAttribute('aria-label'));
       assert.equal(await page.locator('.topbar-profile-pill').innerText(), 'S', 'the top-bar profile pill uses one initial');
       const header = await page.locator('.topbar').evaluate((topbar) => {
         const left = topbar.querySelector('.topbar-left').getBoundingClientRect();
@@ -155,8 +155,9 @@ async function runCollection(browser, item, sids, peers, chapterCount) {
       assert.ok(Math.abs(header.sidCenter - header.center) < 2, `SID stays geometrically centered: ${JSON.stringify(header)}`);
       assert.ok(header.left - header.boxLeft < 24, 'collection and chapter group stays left aligned');
       assert.ok(header.boxRight - header.right < 24, 'menu and profile group stays right aligned');
-      await page.keyboard.press('b');
-      await page.locator(`.collection-button[data-collection-id="${collection}"]`).click();
+      await page.keyboard.press('c');
+      await page.locator('#contents-book').selectOption(collection);
+      await page.locator('#contents-open').click();
       await page.waitForFunction((id) => new URL(location.href).searchParams.get('collection') === id, collection);
       await page.locator('.verse-chant-panels').waitFor();
     }

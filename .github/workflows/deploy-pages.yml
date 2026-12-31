@@ -77,6 +77,10 @@ jobs:
         timeout-minutes: 3
         run: pnpm run test:stage-a-browser
 
+      - name: Run Stage B history rollback regression
+        timeout-minutes: 3
+        run: pnpm run test:stage-b-history-browser
+
       - name: Run Gita browser regression
         timeout-minutes: 8
         env:

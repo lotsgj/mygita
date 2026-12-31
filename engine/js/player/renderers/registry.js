@@ -12,12 +12,12 @@ const renderers = {
 
 let experiences = {};
 
+export function makeExperience(entry) {
+  const load = renderers[entry.renderer];
+  return { ...entry, available: entry.available !== false, supported: Boolean(load), load: load ? (options = {}) => load({ ...options, experience: options.experience || entry }) : null };
+}
 export function configureExperiences(distribution) {
-  experiences = Object.fromEntries(distribution.experiences.map((entry) => {
-    const load = renderers[entry.renderer];
-    if (!load) throw new Error(`Experience ${entry.id} references unavailable renderer ${entry.renderer}.`);
-    return [entry.id, { ...entry, available: true, load: (options = {}) => load({ ...options, experience: entry }) }];
-  }));
+  experiences = Object.fromEntries(distribution.experiences.map((entry) => [entry.id, makeExperience(entry)]));
   return experiences;
 }
 

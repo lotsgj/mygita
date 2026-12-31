@@ -239,3 +239,17 @@ test('Google Analytics emits sanitized manual SPA page views without query param
   assert.equal(pageView[2].page_location, 'https://mygita.gitajyoti.org/experience/gita-yoga');
   assert.equal(pageView[2].page_location.includes('?'), false);
 });
+
+test('Stage B adapters keep book identity and profile generation out of analytics context', async () => {
+  const resumes = []; const history = [];
+  const profile = { pid: 'GJ-1', createdAt: '2026-01-01T00:00:00Z' };
+  const location = { product: 'sukta', book: 'purusha-sukta' };
+  const bus = new EventBus();
+  bus.subscribe(new ResumeAdapter({ store: { async saveStageBResume(row) { resumes.push(row); } }, profileProvider: () => profile, locationProvider: () => location }));
+  bus.subscribe(new DiksoochiAdapter({ store: { async recordStageBEngagement(row) { history.push(row); } }, profileProvider: () => profile, locationProvider: () => location }));
+  bus.emit('location_changed', { profileId: 'GJ-1', context: { experience:'sukta-chant', sid:'1.1', chapter:'1', language:'en' } });
+  bus.emit('verse_engaged_10s', { profileId: 'GJ-1', context: { experience:'sukta-chant', sid:'1.1', chapter:'1', language:'en' } });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(resumes[0].book, 'purusha-sukta'); assert.equal(history[0].book, 'purusha-sukta');
+  assert.equal(resumes[0].profileCreatedAt, profile.createdAt); assert.equal(history[0].profileCreatedAt, profile.createdAt);
+});

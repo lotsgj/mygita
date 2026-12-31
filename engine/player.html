@@ -138,7 +138,7 @@
   <section class="diksoochi-shell">
     <header class="diksoochi-head">
       <p id="diksoochi-greeting"></p>
-      <h1 class="sr-only" data-i18n="diksoochi.title">Diksoochi</h1>
+      <h1 class="sr-only" data-i18n="diksoochi.title">Home</h1>
     </header>
     <section class="diksoochi-journey-group">
       <h2 data-i18n="diksoochi.journey">Your journey</h2>
@@ -165,6 +165,7 @@
     <section class="diksoochi-experiences">
       <h2 data-i18n="diksoochi.choose">Choose an experience</h2>
       <div class="product-list" id="product-list" aria-label="Products"></div>
+      <div class="product-list" id="book-list" aria-label="Books"></div>
       <div class="experience-list" id="experience-list"></div>
       <section class="experience-detail" id="experience-detail" hidden>
         <div class="experience-detail-art" aria-hidden="true"></div>
@@ -211,7 +212,7 @@
     <div id="journey-cards" class="journey-cards"></div>
     <div id="journey-table-wrap" class="journey-table-wrap" hidden>
       <table class="journey-table">
-        <thead><tr><th data-i18n="diksoochi.shloka">Shloka</th><th data-i18n="diksoochi.sanskritShloka">Sanskrit shloka</th><th data-i18n="diksoochi.meaning">Meaning</th><th data-i18n="diksoochi.count">Count</th></tr></thead>
+        <thead><tr><th data-i18n="diksoochi.shloka">Shloka</th><th data-i18n="diksoochi.product">Product</th><th data-i18n="diksoochi.book">Book</th><th data-i18n="diksoochi.experience">Experience</th><th data-i18n="diksoochi.date">Date</th><th data-i18n="diksoochi.count">Count</th></tr></thead>
         <tbody id="journey-table-body"></tbody>
       </table>
     </div>
@@ -223,7 +224,7 @@
 </main>
 
 <main id="error" class="error" hidden>
-  <section class="status-card"><div class="status-mark">ॐ</div><h1 data-i18n="error.title">Unable to open the player</h1><p id="error-message"></p></section>
+  <section class="status-card"><div class="status-mark">ॐ</div><h1 data-i18n="error.title">Unable to open the player</h1><p id="error-message"></p><button id="error-home-button" class="retry-button" type="button" data-i18n="menu.home">Home</button></section>
 </main>
 
 <main id="required-update" class="error" hidden>
@@ -333,7 +334,7 @@
 <div class="overlay" id="chapters-overlay" hidden>
   <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="chapters-title">
     <header class="dialog-head"><h2 id="chapters-title" data-i18n="dialog.chapters">Chapters</h2><button class="icon-button close-dialog" type="button" aria-label="Close" data-i18n-aria="common.close">×</button></header>
-    <div class="dialog-body"><label id="navigation-view-label" hidden><span data-i18n="navigation.view">View</span><select id="navigation-view-select"></select></label><div class="chapter-list" id="chapter-list"></div><div id="navigation-groups" hidden></div></div>
+    <div class="dialog-body"><div id="contents-selectors" hidden><label class="contents-pill"><span id="contents-product-label" class="sr-only" data-i18n="diksoochi.product">Product</span><span id="contents-product-text" hidden></span><select id="contents-product" aria-labelledby="contents-product-label"></select></label><label class="contents-pill"><span id="contents-book-label" class="sr-only" data-i18n="diksoochi.book">Book</span><span id="contents-book-text" hidden></span><select id="contents-book" aria-labelledby="contents-book-label"></select></label><label class="contents-pill"><span id="contents-experience-label" class="sr-only" data-i18n="diksoochi.experience">Experience</span><span id="contents-experience-text" hidden></span><select id="contents-experience" aria-labelledby="contents-experience-label"></select></label></div><button id="contents-open" class="retry-button" type="button" hidden aria-live="polite"></button><label id="navigation-view-label" hidden><span data-i18n="navigation.view">View</span><span id="navigation-view-text" hidden></span><select id="navigation-view-select"></select></label><div class="chapter-list" id="chapter-list"></div><div id="navigation-groups" hidden></div></div>
   </section>
 </div>
 

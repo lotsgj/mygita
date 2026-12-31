@@ -1,0 +1,63 @@
+# S-25 Stage B step 1 — payload checkpoint for Claude
+
+**Status:** accepted by Claude with the nine clarifications below; Kit step 2 may start. User approved local steps 1–6, not commits, pushes or releases. Samsung Galaxy S24 selected for installed-PWA benchmark; actual Stage A baseline has not been measured and remains a release gate. This handoff finalizes names/shapes for review; change approved behavior only after returning to the user. Kit remains `4.20261230-083632`.
+
+## 1. Verified Stage A facts
+
+`PROFILE_DB_VERSION=4`; stores `profiles` keyed `pid`, `settings` keyed `key`, `resumePoints` keyed `pid`, and `diksoochiEngagement` keyed `key` with only a `pid` index. PIDs may be positive numbers or nonempty strings. A removes profile engagement via that index; it does not know B `s25b:` settings. A `saveResume` spreads the root and existing product object before replacing legacy experience mappings, preserving unknown `products[product].books` subtree but overwriting root and per-product `lastExperience` when used. A saves engagement `{key,pid,experience,sid,chapter,firstMeaningfulAt,lastMeaningfulAt,meaningfulVisitCount,maxEngagementSeconds}`; details normalize count as `meaningfulVisitCount || (maxEngagementSeconds >= 10 ? 1 : 0)`.
+
+Existing Kit localized plan signature is `planLocalizedMetadataMutation(media, input, {hashText})`; plan has `operation`, `writes` with `{path,contract,stage,text,precondition,postcondition}`, `affected: {runtime,book_manifests,inventories,catalog,activation}`, `publishOrder`, `validation`. Navigation move uses `operation:'move',position` and renumbers siblings. `mutationSnapshot` currently accumulates only `localized-metadata:change` and only updates three localized name reference groups. B must generalize this without losing original preconditions.
+
+## 2. Frozen legacy identity table (old records only)
+
+The exact Sanskrit master SID sets were read from the local Stage A Media masters on 2026-12-30, not dynamically inferred during migration. Four Gita experience IDs `gita-700`, `gita-yoga`, `gita-sara`, `gita-chant` → product `bhagavad-gita`, book `bhagavad-gita`. `sukta-chant` → product `sukta`; book by this fixed SID membership:
+
+- Shared, ask per record: `1.B`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5`, `1.6`, `1.7`, `1.8`, `1.9`, `1.10`, `1.11`, `1.12`, `1.13`, `1.14`.
+- Ganesha Atharva only: `1.E1`, `1.E2`, `1.E3`.
+- Purusha Sukta only: `1.15`, `1.16`, `1.17`, `1.18`, `1.19`, `1.20`, `1.21`, `1.22`, `1.23`, `1.24`, `1.E`.
+- Unlisted Sukta SID: ask, never guess. Unknown experience: retain original, exclude from B totals and emit diagnostic. Do not change the approved stricter link rule: every old Sukta link without a book asks, even when its SID is unique. Never split one combined legacy engagement count.
+
+## 3. Proposed exact storage keys and payloads
+
+Key components use `E(x)=encodeURIComponent(String(x))`; profile key `P(pid)` must preserve IndexedDB key type: `n~<E(pid)>` for an integer PID and `s~<E(pid)>` for a string PID. This prevents numeric `1` and string `"1"` colliding, since A can accept both. Components are delimited by colons and IDBKeyRange-bound per `s25b:eng:<P(pid)>:`. Payload IDs retain their original types; never set `pid` on B engagement rows.
+
+- Engagement key `s25b:eng:<P(pid)>:<E(product)>:<E(book)>:<E(experience)>:<E(sid)>`; row `{key, profileId:pid, productId, bookId, experienceId, sid, chapter, firstMeaningfulAt, lastMeaningfulAt, meaningfulVisitCount, maxEngagementSeconds}`. Canonical B count sums normalized increments, merges earliest first / latest last / maximum seconds; keep zero/legacy fallback semantics under tests.
+- Settings `s25b:selected-book:<P(pid)>:<E(product)>` and `s25b:selected-experience:<P(pid)>:<E(product)>:<E(book)>` rows `{key,value}`; keep existing `selectedProduct`, `navigationView`, and product/experience `panelLanguages` unchanged.
+- History ledger setting `s25b:ledger:<P(pid)>:<E(legacyKey)>` → `{key,profileId:pid,legacyKey,consumedCount}`. Compute pending = normalized current legacy count minus `consumedCount`; do not store pending or resolved contributions. For a count decrease preserve data and diagnose. Each resolved shared delta increments consumed count; later A increments require a fresh choice. Pending excludes all affected totals.
+- Resume ledger `s25b:resume-ledger:<P(pid)>:<E(product)>:<E(experience)>` → `{key,profileId:pid,productId,experienceId,handledSavedAt}`. B uses `resumePoints[pid].products[product].books[book].experiences[experience] = {sid,language,savedAt}` and B `lastExperience={product,book,experience,sid,language,savedAt}`. No `viewId`; navigationView owns it. B does not write A's `experiences` or product `experiences` subtrees. Preserve other existing fields. Root `lastExperience` without `book` indicates A legacy; if ambiguous, pending A timestamp must not displace the known B position. Resolve known book by newest `savedAt`; mark old timestamp handled even if B wins. A after rollback does not display new B-only history/positions.
+
+## 4. Transaction order and safety
+
+1. Resolve fixed migration classification and gather any text needed for UI **before** the write transaction; no await on Media, network or non-IDB work inside it.
+2. Start a single IDB `readwrite` transaction over `profiles`, `settings`, `diksoochiEngagement`, and `resumePoints` when a resume choice is saved. Read profile existence first, then original A record, matching ledger, target B row and (if applicable) resume/ledger. Use request callbacks / IDB requests so the transaction remains active.
+3. If profile is absent abort/return without writing. Calculate normalized delta with current values. For unambiguous history write merged B row and increased ledger together; for unresolved shared delta write neither allocation nor consumedCount and show notice derived from old count minus ledger. On per-record choice write only that allocation and ledger together. Resume choice updates B subtree and resume ledger together. Completion is the sole success signal; abort must not change state. Competing tabs overlap the same stores and serialize through IndexedDB; retries reread current ledger. Do not use an external lock in place of a transaction.
+4. On B startup, cleanup orphan `s25b:` engagement and settings keys in a readwrite transaction that includes `profiles`; recheck each owner inside that transaction. Profile deletion in B removes owned old and B data; visit recording checks profile in its write transaction so a stale tab cannot recreate orphan data. Deleting only `s25b:` keys avoids unrelated records.
+5. Tests must exercise B → A use/increase/delete → B, two competing tabs, interruption/retry, missing profile, counter reset diagnostic, single/shared/new SID cases, resume timestamp/choice, and expected A-only legacy view.
+
+## 5. Kit v2 and API payload checkpoint
+
+v2 `product_config` retains root `{path,hash}` references and adds `product_book_experiences:{path,hash}` plus `card_image_hashes:{'<logical path>':'<sha256>'}`; top-level catalog version unchanged. `platform-product-book-experiences` header `product_id#book_id#experience_id#enabled`; `platform-book-experiences` retains its contract ID, v2 header `book_id#experience_id#template_id#order#card_image_url`; image inventory contract `asset`. On v1 derive associations in memory; v2-only plans throw `kitError` with `code:'requires_product_config_v2'` without writes; existing v1 name edits remain possible.
+
+Proposed export `SUPPORTED_PLAYER_TEMPLATES` (ordered IDs), and asynchronous `resolveProductAvailability(media,{productId,supportedTemplates=SUPPORTED_PLAYER_TEMPLATES})` → `{productId, visible, configured:{default:{bookId,experienceId}|null,journey:{bookId,experienceId}|null}, resolved:{default:{bookId,experienceId}|null,journey:{bookId,experienceId}|null}, books:[{bookId,order,enabled,available,experiences:[{experienceId,order,enabled,available,supported,reason:[...] }]}], diagnostics:[]}`. Reason codes `product_disabled`, `book_disabled`, `experience_disabled`, `not_offered`, `unsupported_template`. Each level returns configured enabled and resolved available; configured versus resolved default remains separate; null defaults if nothing available. Capabilities vary by installed app version; do not hardcode content IDs.
+
+Preserve `media,input,{hashText}` plan calling style. Planned operations: `planProductMutation` (enabled, paired default/journey, move); `planProductBookMutation` (enabled, move); `planProductBookExperienceMutation` (enabled); `planBookExperienceMutation` (move, card image); extend `planLocalizedMetadataMutation` for Home localized fields. Move uses `operation:'move',position` and renumbers sibling rows atomically; reject half default/journey pairs. Enabling flags never mutate parent/default flags. Every result has `operation`, `writes:[{path,contract,stage,text,precondition:{hash}|{absent:true},postcondition:{hash}}]`, `affected:{runtime,book_manifests,inventories,catalog,activation}`, `validation:{blocking,warnings}`, `publishOrder`. `mutationSnapshot` composes all product plan writes, all registry hashes and `card_image_hashes`, preserving original disk preconditions. Test name→move→availability→image→name.
+
+Image input `image:{path,mime_type,size,hash}`; Admin validates actual bytes with `checkMediaFileSize` using semantic use `experience-card`, then owns writes. Kit plans affect binary inventory/catalog and hash map even when the image path is unchanged; clearing image blanks its CSV field and removes a hash only when no shared reference remains. JPEG/PNG/WebP maximum 250 KB means exactly 256,000 bytes (250 × 1024); tests must assert that exact boundary. `image/<book_id>/experience-card/` permits shared image filenames without experience IDs. Runtime v1 keeps bundled fallback cards.
+
+## 6. Tests-first and baseline checkpoint
+
+`engine/tests/unit/stage-b-step1.test.mjs` is intentionally red against unchanged Stage A Kit: six tests expose missing v2 inventory contract, resolver/template export, plans, experience-card policy, association/capability behavior and v1 v2-only guard. Run with `node --test engine/tests/unit/stage-b-step1.test.mjs`; expected 0 pass / 6 fail until step 2. These tests do not cover full migration or chain behavior yet; add transaction/rollback, complete v2 validation, plan preconditions and multi-edit chain tests first as implementation steps begin. Existing full regression is therefore not currently expected to be green until step 2.
+
+Samsung Galaxy S24 is named. Before B replaces the installed Stage A app, measure 20 warm installed-PWA openings to interactive Home, report median, p95 and slowest and capture OS/network/cache conditions; separately report cold/slow-network results. This requires access to the actual phone and remains pending. After payload review, Codex may begin step 2; Claude begins step 3 only after the Kit version, isolated v2 fixture and validator output are ready. Do not publish, commit or push without the user's separate authorization.
+
+## 7. Claude's accepted clarifications — 2026-12-30
+
+1. Experience-card size limit is exactly **256,000 bytes**. Test exact maximum and overflow.
+2. Rejected v2-only plans **throw** a Kit error with `code: 'requires_product_config_v2'`; they do not return a code object.
+3. Every plan has `assets: [{path, contract:'asset', mime_type, size, hash, precondition:{hash}|{absent:true}}]` (empty if none). `mutationSnapshot` incorporates assets in `fileIndex`; publish assets before registries.
+4. The resolver returns product `order`, `enabled`, `available` and product/book/experience `reason` arrays; an absent association has `enabled:null`, reason `not_offered`.
+5. Localized editable fields: products/books `name`, `short_name`, `description`; experiences `name`, `kicker`, `note`, `description`, `features`. Reject only a blank English `name`.
+6. Legacy resume lookup order is product `experiences[experience]`, root `experiences[experience]`, then root SID when `view==='experience'`; test each.
+7. B must not write A root `view`, `experience`, `product` or `sid`. Save B last screen at `s25b:last-view:<P(pid)>` as `{key,value:'home'|'experience',savedAt}`, using `lastExperience` for place. A root newer than B wins; if shared Sukta SID lacks book, open Home with notice instead of an immediate prompt.
+8. Missing `savedAt` sorts older than any date; a ledger row with empty `handledSavedAt` still signifies handled.
+9. On opening, migrate all clear records for a profile in one readwrite transaction, reading rows and ledger in bulk and writing nothing if unchanged. Load ambiguity-screen opening words only when that screen opens.

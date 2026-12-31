@@ -2,9 +2,47 @@
 (() => {
 'use strict';
 
+// Source: js/stage-b-availability.js
+const STAGE_B_SUPPORTED_TEMPLATES = Object.freeze(['player-1', 'player-2', 'player-3', 'player-4']);
+const stageBOrder = (rows) => rows.sort((a, b) => Number(a.order) - Number(b.order));
+function resolveRowsAvailability({ products, links, definitions, associations, productId, supportedTemplates = STAGE_B_SUPPORTED_TEMPLATES }) {
+  const product = products.find((row) => row.product_id === productId);
+  if (!product) throw Object.assign(new Error(`Unknown product ${productId}.`), { code: 'unknown_product', productId });
+  const productEnabled = product.enabled === 'true';
+  const books = stageBOrder(links.filter((row) => row.product_id === productId)).map((link) => {
+    const bookEnabled = link.enabled === 'true';
+    const experiences = stageBOrder(definitions.filter((row) => row.book_id === link.book_id)).map((row) => {
+      const association = associations?.find((item) => item.product_id === productId && item.book_id === link.book_id && item.experience_id === row.experience_id);
+      const enabled = associations ? (association ? association.enabled === 'true' : null) : row.enabled === 'true';
+      const supported = supportedTemplates.includes(row.template_id);
+      const reason = [];
+      if (!productEnabled) reason.push('product_disabled');
+      if (!bookEnabled) reason.push('book_disabled');
+      if (enabled === null) reason.push('not_offered'); else if (!enabled) reason.push('experience_disabled');
+      if (!supported) reason.push('unsupported_template');
+      return { experienceId: row.experience_id, order: Number(row.order), enabled, available: productEnabled && bookEnabled && enabled === true, supported, reason };
+    });
+    const available = experiences.some((row) => row.available);
+    const reason = [...new Set([...(!productEnabled ? ['product_disabled'] : []), ...(!bookEnabled ? ['book_disabled'] : []), ...(!available ? experiences.flatMap((row) => row.reason) : [])])];
+    return { bookId: link.book_id, order: Number(link.order), enabled: bookEnabled, available, reason, experiences };
+  });
+  const options = books.flatMap((book) => book.experiences.filter((row) => row.available).map((row) => ({ bookId: book.bookId, experienceId: row.experienceId, supported: row.supported })));
+  const pair = (prefix) => product[`${prefix}_book_id`] && product[`${prefix}_experience_id`] ? { bookId: product[`${prefix}_book_id`], experienceId: product[`${prefix}_experience_id`] } : null;
+  const configured = { default: pair('default'), journey: pair('journey') };
+  const find = (target) => options.find((row) => row.bookId === target?.bookId && row.experienceId === target?.experienceId);
+  const preferred = options.filter((row) => row.supported); const pool = preferred.length ? preferred : options;
+  const defaultMatch = find(configured.default);
+  const selected = defaultMatch && (!preferred.length || defaultMatch.supported) ? defaultMatch : pool[0];
+  const journey = find(configured.journey) || selected;
+  const clean = (row) => row ? { bookId: row.bookId, experienceId: row.experienceId } : null;
+  const available = books.some((row) => row.available);
+  const reason = [...new Set([...(productEnabled ? [] : ['product_disabled']), ...(!available ? books.flatMap((book) => book.reason) : [])])];
+  return { productId, order: Number(product.order), enabled: productEnabled, available, visible: available, reason, configured, resolved: { default: clean(selected), journey: clean(journey) }, books, diagnostics: [] };
+}
+
 // Source: js/content-kit-v4-version.js
 // Human-approved major; generated minor identifies this reviewed contract revision.
-const CONTENT_KIT_V4_VERSION = '4.20261230-083632';
+const CONTENT_KIT_V4_VERSION = '4.20261230-175637';
 
 // Source: js/media-contract.js
 const MEDIA_NAMESPACES = Object.freeze(['book', 'audio', 'image', 'video', 'deck', 'docs', 'registry']);
@@ -967,8 +1005,8 @@ async function loadCollectionExperience(experienceId, { version = '', collection
   const contemplationCompositionUrl = optionalCatalogEntry(experienceCatalog, 'contemplations');
   const mediaCompositionUrl = optionalCatalogEntry(experienceCatalog, 'media');
   const collectionResources = experience.collectionResources?.[activeCollection] || {};
-  const audioCompositionUrl = collectionResources.audio || catalogEntry(experienceCatalog, 'audio', experienceId);
-  const imageCompositionUrl = collectionResources.images || catalogEntry(experienceCatalog, 'images', experienceId);
+  const audioCompositionUrl = collectionResources.audio || optionalCatalogEntry(experienceCatalog, 'audio');
+  const imageCompositionUrl = collectionResources.images || optionalCatalogEntry(experienceCatalog, 'images');
   const [sa, en, kn, sequence, audioComposition, imageComposition, deckComposition, illustrationComposition, contemplationComposition, mediaComposition] = await Promise.all([
     fetchTable(languageFile(verseCatalog, 'sa'), MASTER_HEADERS.sa, version),
     fetchTable(languageFile(verseCatalog, 'en'), MASTER_HEADERS.en, version),
@@ -1029,7 +1067,7 @@ async function readCollectionTextFromFiles(fileList, url) {
   return file.text();
 }
 
-async function loadCollectionExperienceWithReader(experienceId, { text, resolveMediaUrl, onLanguageFile = () => {}, collectionId = '', manifest = null, tableCache = new Map(), onCoreReady = null }) {
+async function loadCollectionExperienceWithReader(experienceId, { text, resolveMediaUrl, onLanguageFile = () => {}, collectionId = '', manifest = null, tableCache = new Map(), onCoreReady = null, mediaConfiguration = null }) {
   const table = async (url, headers = null) => {
     const headerKey = Array.isArray(headers) ? headers.join('#') : headers ? String(headers) : '';
     const key = `${url}\n${headerKey}`;
@@ -1041,10 +1079,16 @@ async function loadCollectionExperienceWithReader(experienceId, { text, resolveM
     }
     return tableCache.get(key);
   };
-  const experienceRegistry = await table(EXPERIENCE_ROOT + '/collection.csv');
-  const experienceEntry = registryEntry(experienceRegistry, experienceId, 'Experience');
-  const experienceCatalog = await table(experienceEntry.catalog_url, ['content_type', 'content_url']);
-  const experience = JSON.parse(await text(catalogEntry(experienceCatalog, 'configuration', experienceId)));
+  let experience, experienceCatalog;
+  if (mediaConfiguration) {
+    experience = mediaConfiguration;
+    experienceCatalog = { rows: Object.entries(experience.resources || {}).map(([content_type, content_url]) => ({ content_type, content_url })) };
+  } else {
+    const experienceRegistry = await table(EXPERIENCE_ROOT + '/collection.csv');
+    const experienceEntry = registryEntry(experienceRegistry, experienceId, 'Experience');
+    experienceCatalog = await table(experienceEntry.catalog_url, ['content_type', 'content_url']);
+    experience = JSON.parse(await text(catalogEntry(experienceCatalog, 'configuration', experienceId)));
+  }
   if (experience.id !== experienceId || experience.schemaVersion !== 1) throw new Error('Unsupported experience configuration for ' + experienceId + '.');
   const registryPath = (type, language = '') => {
     if (!manifest) return `${COLLECTION_ROOT}/${type}/collection${language ? `_${language}` : ''}.csv`;
@@ -1070,8 +1114,8 @@ async function loadCollectionExperienceWithReader(experienceId, { text, resolveM
   const contemplationCompositionUrl = optionalCatalogEntry(experienceCatalog, 'contemplations');
   const mediaCompositionUrl = optionalCatalogEntry(experienceCatalog, 'media');
   const collectionResources = experience.collectionResources?.[activeCollection] || {};
-  const audioCompositionUrl = collectionResources.audio || catalogEntry(experienceCatalog, 'audio', experienceId);
-  const imageCompositionUrl = collectionResources.images || catalogEntry(experienceCatalog, 'images', experienceId);
+  const audioCompositionUrl = collectionResources.audio || optionalCatalogEntry(experienceCatalog, 'audio');
+  const imageCompositionUrl = collectionResources.images || optionalCatalogEntry(experienceCatalog, 'images');
   const chapterDeclaration = manifest?.chapters;
   const mastersAndSequence = Promise.all([
     Promise.all(languages.map(async (language) => [language, await table(languageUrls[language], language === sourceLanguage ? (chapterDeclaration ? CHAPTER_SOURCE_MASTER_HEADERS : MASTER_HEADERS.sa) : (chapterDeclaration ? CHAPTER_LOCALIZED_MASTER_HEADERS : LOCALIZED_MASTER_HEADERS))])),
@@ -1080,13 +1124,16 @@ async function loadCollectionExperienceWithReader(experienceId, { text, resolveM
     chapterDeclaration ? Promise.all(Object.entries(chapterDeclaration.localized || {}).map(async ([language, path]) => [language, await table(path, CHAPTER_NAME_HEADERS)])) : []
   ]);
   const optionalCompositions = Promise.all([
-    table(audioCompositionUrl, audioCompositionHeaders(experience)),
-    table(imageCompositionUrl, ['cid', 'snum', 'sid', 'chapter_icon_collection', 'chapter_icon_order']),
+    audioCompositionUrl ? table(audioCompositionUrl, audioCompositionHeaders(experience)) : null,
+    imageCompositionUrl ? table(imageCompositionUrl, ['cid', 'snum', 'sid', 'chapter_icon_collection', 'chapter_icon_order']) : null,
     deckCompositionUrl ? table(deckCompositionUrl, DECK_COMPOSITION_HEADERS) : null,
     illustrationCompositionUrl ? table(illustrationCompositionUrl, ILLUSTRATION_COMPOSITION_HEADERS) : null,
     contemplationCompositionUrl ? table(contemplationCompositionUrl, CONTEMPLATION_COMPOSITION_HEADERS) : null,
     mediaCompositionUrl ? table(mediaCompositionUrl, MEDIA_COMPOSITION_HEADERS) : null
   ]);
+  // Optional requests start alongside the core; observe early failures immediately.
+  // The original promise is still awaited below, so callers retain its error.
+  optionalCompositions.catch(() => {});
   const [masters, sequence, chapterTable, chapterNames] = await mastersAndSequence;
   const masterTables = Object.fromEntries(masters);
   const sa = masterTables[sourceLanguage];
@@ -1095,7 +1142,7 @@ async function loadCollectionExperienceWithReader(experienceId, { text, resolveM
   if (chapterTable) {
     joinChapterRegistry(masterTables, chapterTable, chapterNames);
   }
-  const supportsTextFirst = experience.id === 'gita-sara' || (!deckCompositionUrl && !illustrationCompositionUrl && !contemplationCompositionUrl && !mediaCompositionUrl);
+  const supportsTextFirst = Boolean(experience.bindings?.['primary-verse']) || (!deckCompositionUrl && !illustrationCompositionUrl && !contemplationCompositionUrl && !mediaCompositionUrl);
   if (supportsTextFirst && typeof onCoreReady === 'function') {
     const aligned = (headers, rows = sa.rows) => ({
       headers,
@@ -1118,7 +1165,10 @@ async function loadCollectionExperienceWithReader(experienceId, { text, resolveM
     coreDataset.hydrating = true;
     await onCoreReady(coreDataset);
   }
-  const [audioComposition, imageComposition, deckComposition, illustrationComposition, contemplationComposition, mediaComposition] = await optionalCompositions;
+  const [audioInput, imageInput, deckComposition, illustrationComposition, contemplationComposition, mediaComposition] = await optionalCompositions;
+  const emptyComposition = (headers) => ({ headers, rows: selectedSourceRows(sa, sequence).map((row) => Object.fromEntries(headers.map((header) => [header, ['cid', 'snum', 'sid'].includes(header) ? row[header] : '']))) });
+  const audioComposition = audioInput || emptyComposition(audioCompositionHeaders(experience));
+  const imageComposition = imageInput || emptyComposition(['cid', 'snum', 'sid', 'chapter_icon_collection', 'chapter_icon_order']);
   async function localCatalogs(type, composition, collectionField, headers, declaredIds = []) {
     const registry = await table(registryPath(type));
     const catalogs = new Map();
@@ -1186,8 +1236,8 @@ async function loadCollectionExperienceWithReader(experienceId, { text, resolveM
     return catalogs;
   }
   const [audioCollections, imageCatalogs, deckCatalogs, illustrationCatalogs, contemplationCatalogs] = await Promise.all([
-    localAudioCatalogs(),
-    localCatalogs('images', imageComposition, 'chapter_icon_collection', ['sid', 'order', 'image_url']),
+    audioCompositionUrl ? localAudioCatalogs() : { catalogs: new Map(), cueIndexes: new Map(), cueErrors: new Map() },
+    imageCompositionUrl ? localCatalogs('images', imageComposition, 'chapter_icon_collection', ['sid', 'order', 'image_url']) : new Map(),
     deckComposition ? localCatalogs('deck', deckComposition, 'deck_collection', DECK_CATALOG_HEADERS, bindingCollections(experience, 'deck')) : new Map(),
     illustrationComposition ? localLocalizedCatalogs({
       type: 'images', composition: illustrationComposition, collectionField: 'image_collection',
@@ -1275,35 +1325,60 @@ const STAGE_A_REGISTRY_HEADERS = Object.freeze({
   experience_names: Object.freeze(['book_id', 'experience_id', 'name', 'kicker', 'note', 'description', 'features'])
 });
 
+const STAGE_B_BOOK_EXPERIENCE_HEADERS = Object.freeze(['book_id', 'experience_id', 'template_id', 'order', 'card_image_url']);
+const STAGE_B_PRODUCT_BOOK_EXPERIENCE_HEADERS = Object.freeze(['product_id', 'book_id', 'experience_id', 'enabled']);
+
 function validateStageARegistries({ catalog, files }) {
   const blocking = []; const warnings = []; const config = catalog?.product_config;
   const add = (message, path = 'catalog.json') => blocking.push({ code: 'invalid_configuration', path, message });
   if (!config) return { blocking, warnings };
-  const allowed = ['schema_version', ...Object.keys(STAGE_A_REGISTRY_HEADERS)];
-  if (config.schema_version !== 1 || Object.keys(config).some((key) => !allowed.includes(key))) { add('Invalid product configuration declaration.'); return { blocking, warnings }; }
+  const isV2 = config.schema_version === 2;
+  const allowed = ['schema_version', ...Object.keys(STAGE_A_REGISTRY_HEADERS), ...(isV2 ? ['product_book_experiences', 'card_image_hashes'] : [])];
+  if (![1, 2].includes(config.schema_version) || Object.keys(config).some((key) => !allowed.includes(key))) { add('Invalid product configuration declaration.'); return { blocking, warnings }; }
+  if (isV2) {
+    const hashes = config.card_image_hashes;
+    if (!hashes || typeof hashes !== 'object' || Array.isArray(hashes)) add('Invalid card image hash map.');
+    else for (const [path, hash] of Object.entries(hashes)) {
+      const parts = path.split('/');
+      if (parts[0] !== 'image' || parts.length < 2 || parts.some((part) => !part || part === '.' || part === '..') || path.includes('\\') || !/^[a-f0-9]{64}$/.test(String(hash))) add(`Invalid card image hash for ${path}.`);
+    }
+  }
   const read = (reference, kind) => {
     if (!reference || Object.keys(reference).some((key) => !['path', 'hash'].includes(key)) || !/^registry\/.+/.test(reference.path || '') || !/^[a-f0-9]{64}$/.test(reference.hash || '')) { add(`Invalid ${kind} reference.`); return []; }
     try {
       if (!files.has(reference.path)) throw new Error(`Missing ${reference.path}.`);
-      return parseCollectionTable(files.get(reference.path), STAGE_A_REGISTRY_HEADERS[kind], reference.path).rows;
+      const headers = kind === 'product_book_experiences' ? STAGE_B_PRODUCT_BOOK_EXPERIENCE_HEADERS : (isV2 && kind === 'book_experiences' ? STAGE_B_BOOK_EXPERIENCE_HEADERS : STAGE_A_REGISTRY_HEADERS[kind]);
+      return parseCollectionTable(files.get(reference.path), headers, reference.path).rows;
     } catch (error) { add(error.message, reference.path); return []; }
   };
   const products = read(config.products, 'products');
   const links = read(config.product_books, 'product_books');
   const experiences = read(config.book_experiences, 'book_experiences');
+  if (isV2 && config.card_image_hashes && typeof config.card_image_hashes === 'object') for (const row of experiences) if (row.card_image_url && !/^[a-f0-9]{64}$/.test(String(config.card_image_hashes[row.card_image_url] || ''))) add(`Missing card image hash for ${row.card_image_url}.`, config.book_experiences?.path);
+  const associations = isV2 ? read(config.product_book_experiences, 'product_book_experiences') : null;
   const validateOrder = (rows, fields, groups, path) => {
     const keys = new Set(); const orders = new Set();
     for (const row of rows) {
       const key = fields.map((field) => row[field]).join(':'); const orderKey = [...groups.map((field) => row[field]), row.order].join(':');
       if (fields.some((field) => !row[field]) || keys.has(key)) add(`Missing or duplicate identifier ${key}.`, path);
       if (!/^[1-9]\d*$/.test(row.order) || orders.has(orderKey)) add(`Invalid or duplicate order ${row.order}.`, path);
-      if (!['true', 'false'].includes(row.enabled)) add(`Invalid enabled value ${row.enabled}.`, path);
+      if (Object.hasOwn(row, 'enabled') && !['true', 'false'].includes(row.enabled)) add(`Invalid enabled value ${row.enabled}.`, path);
       keys.add(key); orders.add(orderKey);
     }
   };
   validateOrder(products, ['product_id'], [], config.products?.path);
   validateOrder(links, ['product_id', 'book_id'], ['product_id'], config.product_books?.path);
   validateOrder(experiences, ['book_id', 'experience_id'], ['book_id'], config.book_experiences?.path);
+  if (associations) {
+    const seen = new Set();
+    for (const row of associations) {
+      const key = [row.product_id, row.book_id, row.experience_id].join('\u0000');
+      if (seen.has(key) || !links.some((link) => link.product_id === row.product_id && link.book_id === row.book_id) || !experiences.some((entry) => entry.book_id === row.book_id && entry.experience_id === row.experience_id) || !['true', 'false'].includes(row.enabled)) add('Invalid or duplicate product/book/experience association.', config.product_book_experiences?.path);
+      seen.add(key);
+    }
+    for (const link of links) for (const entry of experiences.filter((item) => item.book_id === link.book_id)) if (!associations.some((row) => row.product_id === link.product_id && row.book_id === link.book_id && row.experience_id === entry.experience_id)) warnings.push({ code: 'not_offered', path: config.product_book_experiences?.path, message: `Experience ${link.product_id}/${link.book_id}/${entry.experience_id} is not offered.` });
+    for (const row of products.filter((item) => item.enabled === 'true')) if (!links.some((link) => link.product_id === row.product_id && link.enabled === 'true' && associations.some((entry) => entry.product_id === row.product_id && entry.book_id === link.book_id && entry.enabled === 'true'))) warnings.push({ code: 'empty_product', path: config.products?.path, message: `Enabled product ${row.product_id} has no available experiences.` });
+  }
   const bookIds = new Set((catalog.books || []).map((book) => book.book_id));
   for (const row of links) if (!products.some((product) => product.product_id === row.product_id) || !bookIds.has(row.book_id)) add('Unknown product or book association.', config.product_books?.path);
   for (const row of experiences) if (!bookIds.has(row.book_id) || !row.template_id) add('Unknown book or missing template.', config.book_experiences?.path);
@@ -1313,7 +1388,7 @@ function validateStageARegistries({ catalog, files }) {
   }
   for (const row of products) for (const prefix of ['default', 'journey']) {
     const book = row[`${prefix}_book_id`]; const experience = row[`${prefix}_experience_id`];
-    if (Boolean(book) !== Boolean(experience) || (book && (!links.some((link) => link.product_id === row.product_id && link.book_id === book && link.enabled === 'true') || !experiences.some((entry) => entry.book_id === book && entry.experience_id === experience && entry.enabled === 'true')))) add(`Invalid ${prefix} experience.`, config.products?.path);
+    if (Boolean(book) !== Boolean(experience) || (book && (!links.some((link) => link.product_id === row.product_id && link.book_id === book && (isV2 || link.enabled === 'true')) || !experiences.some((entry) => entry.book_id === book && entry.experience_id === experience && (isV2 || entry.enabled === 'true')) || (isV2 && !associations.some((entry) => entry.product_id === row.product_id && entry.book_id === book && entry.experience_id === experience))))) add(`Invalid ${prefix} experience.`, config.products?.path);
   }
   for (const [kind, keys, source] of [['product_names', ['product_id'], products], ['book_names', ['book_id'], links], ['experience_names', ['book_id', 'experience_id'], experiences]]) {
     const names = config[kind];
@@ -1323,6 +1398,7 @@ function validateStageARegistries({ catalog, files }) {
       for (const row of rows) {
         const key = keys.map((field) => row[field]).join(':');
         if (seen.has(key) || !source.some((entry) => keys.every((field) => entry[field] === row[field]))) add(`Duplicate or unknown name ${key}.`, reference.path);
+        if (language === 'en' && !String(row.name || '').trim()) add(`Blank English name ${key}.`, reference.path);
         seen.add(key);
       }
       if (language === 'en') for (const row of source) { const key = keys.map((field) => row[field]).join(':'); if (!seen.has(key)) add(`Missing English name ${key}.`, reference.path); }
@@ -1583,7 +1659,7 @@ function stepNavigationSid(model, viewId, sid, offset) {
 const KIT_API = 4;
 const KIT_VERSION = CONTENT_KIT_V4_VERSION;
 // The browser bundle replaces this marker with a reproducible hash of its canonical sources.
-const KIT_BUILD = 'b75a1fa8d371';
+const KIT_BUILD = '41179dbacf7d';
 const VERSE_LOCKED = Object.freeze(['cid', 'snum', 'sid']);
 const FIELD_LABELS = Object.freeze({ cid: 'Chapter ID', snum: 'Verse number', sid: 'Verse ID', shloka_raw: 'Original shloka', shloka: 'Shloka', word_by_word: 'Word by word', transliteration: 'Transliteration', meaning: 'Meaning', word_by_word_meaning: 'Word-by-word meaning', chapter_name: 'Chapter name', alt_text: 'Alternative text', short_name: 'Short name', image_url: 'Image', audio_url: 'Audio', deck_url: 'Deck', content_url: 'Content file', collection_id: 'Collection ID', variant_id: 'Variant ID', contributor_id: 'Contributor ID', portrait_url: 'Portrait', json: 'JSON', path: 'Path', media_type: 'Media type' });
 function fieldLabel(name) { return FIELD_LABELS[name] || String(name).replace(/_/g, ' ').replace(/^./, (value) => value.toUpperCase()); }
@@ -1592,7 +1668,8 @@ const MEDIA_FILE_SIZE_LIMITS = Object.freeze({
   image: Object.freeze({ maxBytes: 5 * 1024 * 1024, mimeTypes: Object.freeze(['image/webp', 'image/png', 'image/jpeg', 'image/svg+xml', 'image/gif']) }),
   audio: Object.freeze({ maxBytes: 10 * 1024 * 1024, mimeTypes: Object.freeze(['audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/opus', 'audio/wav', 'audio/x-wav']) }),
   deck: Object.freeze({ maxBytes: 1024 * 1024, mimeTypes: Object.freeze(['application/json']) }),
-  'acharya-portrait': Object.freeze({ maxBytes: 150 * 1024, mimeTypes: Object.freeze(['image/webp', 'image/png']) })
+  'acharya-portrait': Object.freeze({ maxBytes: 150 * 1024, mimeTypes: Object.freeze(['image/webp', 'image/png']) }),
+  'experience-card': Object.freeze({ maxBytes: 250 * 1024, mimeTypes: Object.freeze(['image/webp', 'image/png', 'image/jpeg']) })
 });
 const collectionCaches = new WeakMap();
 const experienceCaches = new WeakMap();
@@ -1600,13 +1677,14 @@ const inferredFieldType = (name) => name === 'json' ? 'json' : name === 'order' 
 const field = (type, options = {}) => Object.freeze({ type, required: options.required === true, ...options });
 const fieldsFor = (headers, declarations = {}, required = []) => Object.fromEntries(headers.map((name) => [name, declarations[name] || field(inferredFieldType(name), { required: required.includes(name) })]));
 const CONTENT_FIELDS = Object.freeze(Object.fromEntries(Object.entries({ 'source-master': ['shloka_raw', 'shloka', 'word_by_word', 'meaning', 'word_by_word_meaning'], 'localized-master': ['transliteration', 'meaning', 'word_by_word_meaning'], 'question-master': ['text'], 'illustration-metadata': ['alt_text', 'caption'], 'verse-details': ['name', 'short_name', 'description'], 'ck4-collection-metadata': ['title', 'short_name', 'description', 'attribution'], 'illustration-catalog': ['image_url'], 'audio-catalog': ['audio_url'], 'deck-catalog': ['deck_url'], 'book-chapter-names': ['name'] }).map(([id, fields]) => [id, Object.freeze(fields)])));
-const csv = (id, role, headers, key, locked = key, extra = {}) => Object.freeze({ id, format: 'csv', role, contentModel: 'records', entityType: extra.entityType || role, contentFields: CONTENT_FIELDS[id] || null, headers: headers ? Object.freeze([...headers]) : undefined, headerRule: extra.headerRule, key: Object.freeze([...key]), locked: Object.freeze([...locked]), fields: headers ? Object.freeze(fieldsFor(headers, extra.fields, key)) : Object.freeze(extra.fields || {}), fieldPatterns: Object.freeze(extra.fieldPatterns || []), views: Object.freeze(extra.views || []), references: Object.freeze(extra.references || []), editable: extra.editable !== false, generated: extra.generated === true });
+const csv = (id, role, headers, key, locked = key, extra = {}) => Object.freeze({ id, format: 'csv', role, contentModel: 'records', entityType: extra.entityType || role, contentFields: CONTENT_FIELDS[id] || null, headers: headers ? Object.freeze([...headers]) : undefined, headerRule: extra.headerRule, key: Object.freeze([...key]), locked: Object.freeze([...locked]), fields: headers ? Object.freeze({ ...fieldsFor(headers, extra.fields, key), ...(extra.fields || {}) }) : Object.freeze(extra.fields || {}), fieldPatterns: Object.freeze(extra.fieldPatterns || []), views: Object.freeze(extra.views || []), references: Object.freeze(extra.references || []), editable: extra.editable !== false, generated: extra.generated === true });
 const json = (id, role, { editable = true, generated = false, references = [], contentModel = 'single', entityType = role } = {}) => Object.freeze({ id, format: 'json', role, contentModel, entityType, key: Object.freeze(['path']), locked: Object.freeze([]), fields: Object.freeze({ json: Object.freeze({ type: 'json' }) }), views: Object.freeze([]), references: Object.freeze(references), editable, generated });
 
 const CONTRACTS = Object.freeze({
   'platform-products': csv('platform-products', 'registry', STAGE_A_REGISTRY_HEADERS.products, ['product_id'], undefined, { editable: false }),
   'platform-product-books': csv('platform-product-books', 'registry', STAGE_A_REGISTRY_HEADERS.product_books, ['product_id', 'book_id'], undefined, { editable: false }),
-  'platform-book-experiences': csv('platform-book-experiences', 'registry', STAGE_A_REGISTRY_HEADERS.book_experiences, ['book_id', 'experience_id'], undefined, { editable: false }),
+  'platform-book-experiences': csv('platform-book-experiences', 'registry', STAGE_A_REGISTRY_HEADERS.book_experiences, ['book_id', 'experience_id'], undefined, { editable: false, headerRule: 'platform-book-experiences', fields: { card_image_url: field('media-path') } }),
+  'platform-product-book-experiences': csv('platform-product-book-experiences', 'registry', ['product_id', 'book_id', 'experience_id', 'enabled'], ['product_id', 'book_id', 'experience_id'], undefined, { editable: false }),
   'platform-product-names': csv('platform-product-names', 'metadata', STAGE_A_REGISTRY_HEADERS.product_names, ['product_id'], ['product_id', 'description']),
   'platform-book-names': csv('platform-book-names', 'metadata', STAGE_A_REGISTRY_HEADERS.book_names, ['book_id'], ['book_id', 'description']),
   'platform-experience-names': csv('platform-experience-names', 'metadata', STAGE_A_REGISTRY_HEADERS.experience_names, ['book_id', 'experience_id'], ['book_id', 'experience_id', 'kicker', 'note', 'description', 'features']),
@@ -1661,7 +1739,7 @@ const contributorRegistryHeaderRule = (headers) => {
     && (headers.length === required.length || (headers.length === required.length + 1 && headers[3] === 'portrait_url'));
 };
 const headerMatchesEither = (legacy, current) => (headers) => [legacy, current].some((expected) => headers.join('#') === expected.join('#'));
-const HEADER_RULES = Object.freeze({ composition: compositionHeaderRule, contributors: contributorRegistryHeaderRule, 'source-master': headerMatchesEither(SOURCE_MASTER_HEADERS, CHAPTER_SOURCE_MASTER_HEADERS), 'localized-master': headerMatchesEither(LOCALIZED_MASTER_HEADERS, CHAPTER_LOCALIZED_MASTER_HEADERS), 'localized-images': localizedRegistryHeaderRule('images'), 'localized-text': localizedRegistryHeaderRule('text') });
+const HEADER_RULES = Object.freeze({ 'platform-book-experiences': headerMatchesEither(STAGE_A_REGISTRY_HEADERS.book_experiences, ['book_id','experience_id','template_id','order','card_image_url']), composition: compositionHeaderRule, contributors: contributorRegistryHeaderRule, 'source-master': headerMatchesEither(SOURCE_MASTER_HEADERS, CHAPTER_SOURCE_MASTER_HEADERS), 'localized-master': headerMatchesEither(LOCALIZED_MASTER_HEADERS, CHAPTER_LOCALIZED_MASTER_HEADERS), 'localized-images': localizedRegistryHeaderRule('images'), 'localized-text': localizedRegistryHeaderRule('text') });
 function describe() { return Object.freeze({ api: KIT_API, version: KIT_VERSION, build: KIT_BUILD, contracts: CONTRACTS, fieldLabels: FIELD_LABELS, mediaFileSizeLimits: MEDIA_FILE_SIZE_LIMITS }); }
 function checkMediaFileSize({ use, mimeType, sizeBytes } = {}) {
   const policy = MEDIA_FILE_SIZE_LIMITS[use];
@@ -1684,7 +1762,7 @@ function compareKitVersions(left, right) {
 }
 
 function contractFor(file) { const contract = CONTRACTS[file?.contract]; if (!contract) throw kitError(`${file?.path || 'This file'} has no declared Content-Kit contract.`, { path: file?.path }); return contract; }
-function expectedHeaders(contract) { return HEADER_RULES[contract.id] || contract.headers || HEADER_RULES[contract.headerRule]; }
+function expectedHeaders(contract) { return HEADER_RULES[contract.id] || HEADER_RULES[contract.headerRule] || contract.headers; }
 function fieldDeclaration(contract, name) { return contract.fields[name] || contract.fieldPatterns?.find((entry) => new RegExp(entry.pattern).test(name))?.declaration || field('text'); }
 function fileEditable(file, contract) { return contract.editable && !contract.generated && file?.editable !== false && file?.generated !== true && !String(file?.path || '').includes('/runtime/'); }
 function keyOf(contract, row) { const key = contract.id === 'composition' && row.order ? ['sid', 'order'] : contract.key; return key.map((field) => row[field]).join(':'); }
@@ -1712,13 +1790,18 @@ async function stageARows(media, reference, contractId) {
   if (typeof text !== 'string' || await stageAHash(text) !== reference.hash) throw kitError(`Product configuration hash mismatch for ${path}.`, { code: 'hash_mismatch', path });
   const file = { path, contract: contractId }; const problems = checkFile(file, text);
   if (problems.length) throw kitError(problems[0].message, { code: 'invalid_configuration', path, problems });
-  return parseCsv(file, CONTRACTS[contractId], text).rows;
+  const table = parseCsv(file, CONTRACTS[contractId], text);
+  if (contractId === 'platform-book-experiences') {
+    const expected = media?.catalog?.product_config?.schema_version === 2 ? ['book_id', 'experience_id', 'template_id', 'order', 'card_image_url'] : STAGE_A_REGISTRY_HEADERS.book_experiences;
+    if (table.headers.join('#') !== expected.join('#')) throw kitError('Book experience headers do not match the product configuration version.', { code: 'invalid_configuration', path });
+  }
+  return table.rows;
 }
 function stageAConfig(media) {
   const config = media?.catalog?.product_config;
   if (!config) return null;
-  const keys = ['schema_version', 'products', 'product_books', 'book_experiences', 'product_names', 'book_names', 'experience_names'];
-  if (config.schema_version !== 1 || Object.keys(config).some((key) => !keys.includes(key))) throw kitError('Invalid product configuration declaration.', { code: 'invalid_configuration', path: 'catalog.json' });
+  const keys = ['schema_version', 'products', 'product_books', 'book_experiences', 'product_names', 'book_names', 'experience_names', ...(config.schema_version === 2 ? ['product_book_experiences', 'card_image_hashes'] : [])];
+  if (![1, 2].includes(config.schema_version) || Object.keys(config).some((key) => !keys.includes(key))) throw kitError('Invalid product configuration declaration.', { code: 'invalid_configuration', path: 'catalog.json' });
   return config;
 }
 async function stageANames(media, config, group, contract, language, keys, fields) {
@@ -1741,29 +1824,57 @@ function stageALanguageDiagnostics(media, language) {
 }
 function stageAEnabled(row, includeDisabled) { return includeDisabled || row.enabled === 'true'; }
 function stageAOrder(rows) { return rows.sort((a, b) => Number(a.order) - Number(b.order)); }
+const SUPPORTED_PLAYER_TEMPLATES = STAGE_B_SUPPORTED_TEMPLATES;
+
+async function resolveProductAvailability(media, { productId, supportedTemplates = SUPPORTED_PLAYER_TEMPLATES } = {}) {
+  const config = stageAConfig(media);
+  if (!config) throw kitError('Product configuration is missing.', { code: 'invalid_configuration' });
+  const [products, links, definitions, associations] = await Promise.all([
+    stageARows(media, config.products, 'platform-products'),
+    stageARows(media, config.product_books, 'platform-product-books'),
+    stageARows(media, config.book_experiences, 'platform-book-experiences'),
+    config.schema_version === 2 ? stageARows(media, config.product_book_experiences, 'platform-product-book-experiences') : Promise.resolve(null)
+  ]);
+  return resolveRowsAvailability({ products, links, definitions, associations, productId, supportedTemplates });
+}
+
 async function listMediaProducts(media, { language = 'en', includeDisabled = false } = {}) {
   const config = stageAConfig(media); if (!config) return [];
+  if (config.schema_version === 2) {
+    const [rows, links, name] = await Promise.all([stageARows(media, config.products, 'platform-products'), stageARows(media, config.product_books, 'platform-product-books'), stageANames(media, config, 'product_names', 'platform-product-names', language, ['product_id'], ['name', 'short_name', 'description'])]);
+    const items = await Promise.all(stageAOrder(rows).map(async (row) => { const resolved = await resolveProductAvailability(media, { productId: row.product_id }); const books = resolved.books.filter((book) => includeDisabled || book.available).map((book) => { const link = links.find((entry) => entry.product_id === row.product_id && entry.book_id === book.bookId); return Object.freeze({ ...book, ...link }); }); return Object.freeze({ ...resolved, ...row, ...name(row), books: Object.freeze(books), diagnostics: stageALanguageDiagnostics(media, language) }); }));
+    return items.filter((row) => includeDisabled || row.available);
+  }
   const [rows, links, name] = await Promise.all([stageARows(media, config.products, 'platform-products'), stageARows(media, config.product_books, 'platform-product-books'), stageANames(media, config, 'product_names', 'platform-product-names', language, ['product_id'], ['name', 'short_name', 'description'])]);
-  return stageAOrder(rows.filter((row) => stageAEnabled(row, includeDisabled))).map((row) => Object.freeze({ ...row, ...name(row), books: Object.freeze(stageAOrder(links.filter((link) => link.product_id === row.product_id && stageAEnabled(link, includeDisabled)).map((link) => ({ ...link })))), diagnostics: stageALanguageDiagnostics(media, language) }));
+  return Promise.all(stageAOrder(rows.filter((row) => stageAEnabled(row, includeDisabled))).map(async (row) => { const availability = await resolveProductAvailability(media, { productId: row.product_id }); return Object.freeze({ ...row, ...name(row), available: availability.available, reason: availability.reason, configured: availability.configured, resolved: availability.resolved, books: Object.freeze(stageAOrder(links.filter((link) => link.product_id === row.product_id && stageAEnabled(link, includeDisabled)).map((link) => ({ ...link })))), diagnostics: stageALanguageDiagnostics(media, language) }); }));
 }
 async function listMediaBooks(media, productId, { language = 'en', includeDisabled = false } = {}) {
   const config = stageAConfig(media); if (!config) return [];
+  if (config.schema_version === 2) {
+    const [resolved, links, definitions, name] = await Promise.all([resolveProductAvailability(media, { productId }), stageARows(media, config.product_books, 'platform-product-books'), stageARows(media, config.book_experiences, 'platform-book-experiences'), stageANames(media, config, 'book_names', 'platform-book-names', language, ['book_id'], ['name', 'short_name', 'description'])]);
+    return resolved.books.filter((book) => includeDisabled || book.available).map((book) => { const row = links.find((item) => item.product_id === productId && item.book_id === book.bookId); const experiences = book.experiences.filter((entry) => includeDisabled || entry.available).map((entry) => { const definition = definitions.find((item) => item.book_id === book.bookId && item.experience_id === entry.experienceId); return Object.freeze({ ...entry, ...definition, enabled: entry.enabled === null ? null : String(entry.enabled) }); }); return Object.freeze({ ...book, ...row, ...name(row), book_id: book.bookId, experiences: Object.freeze(experiences), diagnostics: stageALanguageDiagnostics(media, language) }); });
+  }
   const [products, links, experiences, name] = await Promise.all([stageARows(media, config.products, 'platform-products'), stageARows(media, config.product_books, 'platform-product-books'), stageARows(media, config.book_experiences, 'platform-book-experiences'), stageANames(media, config, 'book_names', 'platform-book-names', language, ['book_id'], ['name', 'short_name', 'description'])]);
   if (!products.some((row) => row.product_id === productId)) throw kitError(`Unknown product ${productId}.`, { code: 'unknown_product', productId });
-  return stageAOrder(links.filter((row) => row.product_id === productId && stageAEnabled(row, includeDisabled))).map((row) => Object.freeze({ ...row, ...name(row), experiences: Object.freeze(stageAOrder(experiences.filter((item) => item.book_id === row.book_id && stageAEnabled(item, includeDisabled)).map((item) => ({ ...item })))), diagnostics: stageALanguageDiagnostics(media, language) }));
+  const availability = await resolveProductAvailability(media, { productId });
+  return stageAOrder(links.filter((row) => row.product_id === productId && stageAEnabled(row, includeDisabled))).map((row) => { const state = availability.books.find((book) => book.bookId === row.book_id); return Object.freeze({ ...row, ...name(row), available: state?.available ?? false, reason: state?.reason || [], experiences: Object.freeze(stageAOrder(experiences.filter((item) => item.book_id === row.book_id && stageAEnabled(item, includeDisabled)).map((item) => ({ ...item })))), diagnostics: stageALanguageDiagnostics(media, language) }); });
 }
 async function listMediaExperiences(media, { productId, bookId, language = 'en', includeDisabled = false } = {}) {
   const config = stageAConfig(media); if (!config) return [];
+  if (config.schema_version === 2) {
+    const [resolved, rows, name] = await Promise.all([resolveProductAvailability(media, { productId }), stageARows(media, config.book_experiences, 'platform-book-experiences'), stageANames(media, config, 'experience_names', 'platform-experience-names', language, ['book_id', 'experience_id'], ['name', 'kicker', 'note', 'description', 'features'])]);
+    const book = resolved.books.find((item) => item.bookId === bookId);
+    if (!book) throw kitError(`Book ${bookId} is not associated with product ${productId}.`, { code: 'unknown_product_book', productId, bookId });
+    return book.experiences.filter((entry) => includeDisabled || entry.available).map((entry) => { const row = rows.find((item) => item.book_id === bookId && item.experience_id === entry.experienceId); return Object.freeze({ ...entry, ...row, ...name(row), enabled: entry.enabled === null ? null : String(entry.enabled), product_id: productId, diagnostics: stageALanguageDiagnostics(media, language) }); });
+  }
   const books = await listMediaBooks(media, productId, { language, includeDisabled });
   if (!books.some((book) => book.book_id === bookId)) throw kitError(`Book ${bookId} is not associated with product ${productId}.`, { code: 'unknown_product_book', productId, bookId });
   const [rows, name] = await Promise.all([stageARows(media, config.book_experiences, 'platform-book-experiences'), stageANames(media, config, 'experience_names', 'platform-experience-names', language, ['book_id', 'experience_id'], ['name', 'kicker', 'note', 'description', 'features'])]);
-  return stageAOrder(rows.filter((row) => row.book_id === bookId && stageAEnabled(row, includeDisabled))).map((row) => Object.freeze({ ...row, ...name(row), product_id: productId, diagnostics: stageALanguageDiagnostics(media, language) }));
+  const availability = await resolveProductAvailability(media, { productId });
+  return stageAOrder(rows.filter((row) => row.book_id === bookId && stageAEnabled(row, includeDisabled))).map((row) => { const state = availability.books.find((book) => book.bookId === bookId)?.experiences.find((entry) => entry.experienceId === row.experience_id); return Object.freeze({ ...row, ...name(row), product_id: productId, available: state?.available ?? false, supported: state?.supported ?? false, reason: state?.reason || [], diagnostics: stageALanguageDiagnostics(media, language) }); });
 }
 
-async function readMediaExperience(media, { productId, bookId, experienceId } = {}) {
-  const experiences = await listMediaExperiences(media, { productId, bookId, includeDisabled: true });
-  const experience = experiences.find((entry) => entry.experience_id === experienceId);
-  if (!experience) throw kitError(`Unknown experience ${bookId}/${experienceId}.`, { code: 'unknown_experience', bookId, experienceId });
+async function readMediaExperienceDefinition(media, bookId, experienceId) {
   const book = media.books?.find((entry) => entry.id === bookId);
   const declaration = book?.manifest?.experiences?.find((entry) => typeof entry === 'object' && entry.id === experienceId);
   const path = safeMediaPath(declaration?.configuration);
@@ -1775,7 +1886,15 @@ async function readMediaExperience(media, { productId, bookId, experienceId } = 
   let configuration; try { configuration = JSON.parse(text); } catch (_) { throw kitError(`Invalid JSON in ${path}.`, { code: 'invalid_configuration', path }); }
   validateStageAExperienceShape(configuration, path);
   if (configuration.id !== experienceId) throw kitError(`Experience configuration identity does not match ${bookId}/${experienceId}.`, { code: 'invalid_configuration', path });
-  return Object.freeze({ ...experience, configuration: Object.freeze(configuration), bindings: Object.freeze(configuration.bindings || {}), resources: Object.freeze(configuration.resources || {}), path });
+  return Object.freeze({ configuration: Object.freeze(configuration), bindings: Object.freeze(configuration.bindings || {}), resources: Object.freeze(configuration.resources || {}), path });
+}
+
+
+async function readMediaExperience(media, { productId, bookId, experienceId } = {}) {
+  const experiences = await listMediaExperiences(media, { productId, bookId, includeDisabled: true });
+  const experience = experiences.find((entry) => entry.experience_id === experienceId);
+  if (!experience || (media.catalog?.product_config?.schema_version === 2 && experience.enabled === null)) throw kitError(`Unknown experience ${bookId}/${experienceId}.`, { code: 'unknown_experience', bookId, experienceId });
+  return Object.freeze({ ...experience, ...await readMediaExperienceDefinition(media, bookId, experienceId) });
 }
 
 async function validateProductConfiguration(media, { capabilities = null } = {}) {
@@ -1791,11 +1910,31 @@ async function validateProductConfiguration(media, { capabilities = null } = {})
     } catch (error) { add(error.message, { code: error.code, path: error.path }); return []; }
   };
   const [products, links, experiences] = await Promise.all([read(config.products, 'platform-products'), read(config.product_books, 'platform-product-books'), read(config.book_experiences, 'platform-book-experiences')]);
+  if (config.schema_version === 2) await read(config.product_book_experiences, 'platform-product-book-experiences');
   const rootFiles = new Map();
   const gather = async (value) => { if (!value || typeof value !== 'object') return; if (value.path) { try { rootFiles.set(value.path, await media.readText(value.path)); } catch (_) {} return; } for (const child of Object.values(value)) await gather(child); };
   await gather(config);
-  const registryProblems = validateStageARegistries({ catalog: media.catalog, files: rootFiles }).blocking;
+  const registryValidation = validateStageARegistries({ catalog: media.catalog, files: rootFiles });
+  warnings.push(...registryValidation.warnings);
+  const registryProblems = registryValidation.blocking;
   for (const problem of registryProblems) if (!blocking.some((existing) => existing.path === problem.path && ['invalid_inventory', 'hash_mismatch'].includes(existing.code))) blocking.push(problem);
+  if (config.schema_version === 2) {
+    const hashes = config.card_image_hashes;
+    if (!hashes || typeof hashes !== 'object' || Array.isArray(hashes)) add('Card image hashes must be an object.', { path: 'catalog.json', field: 'card_image_hashes' });
+    else {
+      for (const row of experiences) {
+        const path = row.card_image_url;
+        if (!path) continue;
+        try { if (!safeMediaPath(path).startsWith('image/')) throw new Error('Experience card must use an image path.'); } catch (error) { add(error.message, { path, field: 'card_image_url' }); continue; }
+        const file = media.fileIndex?.get(path); const declared = hashes[path];
+        if (!file || file.contract !== 'asset') { add('Experience card is not inventoried as an asset.', { path }); continue; }
+        if (!/^[a-f0-9]{64}$/.test(String(declared || '')) || declared !== file.hash) add('Experience card hash does not match inventory.', { path });
+        const sizeCheck = checkMediaFileSize({ use: 'experience-card', mimeType: file.mime_type, sizeBytes: file.size });
+        if (!sizeCheck.ok) add(sizeCheck.message, { path, code: sizeCheck.code });
+      }
+      for (const [path, hash] of Object.entries(hashes)) if (!path.startsWith('image/') || !/^[a-f0-9]{64}$/.test(String(hash))) add('Invalid experience card hash mapping.', { path });
+    }
+  }
   const languages = new Set((media.registries?.languages?.rows || []).map((row) => row.language_id));
   const books = new Set((media.catalog.books || []).map((row) => row.book_id));
   if (!languages.size) add('Language registry is missing or empty.', { path: media.registries?.languages?.path || 'catalog.json' });
@@ -1813,7 +1952,7 @@ async function validateProductConfiguration(media, { capabilities = null } = {})
       const product = links.find((item) => item.book_id === book.id);
       if (!product) { add(`No product references book ${book.id}.`, { path: config.product_books?.path }); continue; }
       try {
-        const result = await readMediaExperience(media, { productId: product.product_id, bookId: book.id, experienceId: entry.experience_id });
+        const result = config.schema_version === 2 ? await readMediaExperienceDefinition(media, book.id, entry.experience_id) : await readMediaExperience(media, { productId: product.product_id, bookId: book.id, experienceId: entry.experience_id });
         for (const language of result.configuration.languages) if (!languages.has(language)) add(`Unknown language ${language}.`, { path: result.path, field: 'languages', book_id: book.id, experience_id: entry.experience_id });
         if (Array.isArray(book.manifest.collections)) {
           const available = await collections(media, book.id);
@@ -1952,7 +2091,9 @@ async function openMedia(readText) {
       const path = safeMediaPath(entry.path);
       if (fileIndex.has(path)) throw kitError(`Logical path ${path} appears in more than one mount inventory.`, { path });
       if (!CONTRACTS[entry.contract]) throw kitError(`${path} declares unknown contract ${entry.contract || '(empty)'}.`, { path });
-      fileIndex.set(path, Object.freeze({ ...entry, path, mountId: mount.mount_id, inventory: part.path }));
+      const productConfigVersion = catalog.product_config?.schema_version;
+      const localizedProductFile = ['platform-product-names', 'platform-book-names', 'platform-experience-names'].includes(entry.contract);
+      fileIndex.set(path, Object.freeze({ ...entry, path, mountId: mount.mount_id, inventory: part.path, ...(localizedProductFile && productConfigVersion === 2 ? { _productConfigVersion: 2 } : {}) }));
     }
     inventoryParts.push(Object.freeze({ ...part, mountId: mount.mount_id, value: inventory }));
   }
@@ -2477,12 +2618,107 @@ async function planCollectionMutation(media, input, { hashText } = {}) {
   return mutationPlan(media, book, 'collection:add', specifications, hashText);
 }
 
+function productPlanKey(row, fields) { return fields.map((field) => String(row[field] ?? '')).join('\u0000'); }
+function productPlanText(headers, rows) { return `${headers.join('#')}\n${rows.map((row) => headers.map((header) => encode(String(row[header] ?? ''))).join('#')).join('\n')}${rows.length ? '\n' : ''}`; }
+function productAssetLocation(media, path, requestedInventory = null) {
+  const existing = media.fileIndex?.get(path);
+  if (existing?.mountId && existing?.inventory) { if (requestedInventory && requestedInventory !== existing.inventory) throw kitError(`Cannot move an existing asset to another inventory.`, { code: 'invalid_inventory', path }); return { mountId: existing.mountId, inventory: existing.inventory }; }
+  const mounts = media.catalog?.mounts || [];
+  const matches = mounts.flatMap((mount) => (mount.prefixes || []).filter((prefix) => path.startsWith(prefix)).map((prefix) => ({ mount, length: prefix.length }))).sort((a, b) => b.length - a.length);
+  const mount = matches[0]?.mount || (mounts.length === 1 ? mounts[0] : null);
+  if (!mount) throw kitError(`No mount resolves ${path}.`, { code: 'invalid_mount', path });
+  const parts = (mount.inventories?.length ? mount.inventories : (media.inventoryParts || []).filter((part) => !part.mountId || part.mountId === mount.mount_id));
+  const selected = requestedInventory ? parts.find((part) => part.path === requestedInventory) : (parts.length === 1 ? parts[0] : null);
+  if (requestedInventory && !selected) throw kitError(`Inventory ${requestedInventory} does not belong to the selected mount.`, { code: 'invalid_inventory', path });
+  if (!selected) throw kitError(`Cannot select one inventory for ${path}.`, { code: 'ambiguous_inventory', path });
+  return { mountId: mount.mount_id, inventory: selected.path };
+}
+function productPlanV2(media) {
+  const config = stageAConfig(media);
+  if (config?.schema_version !== 2) throw kitError('This operation requires product configuration v2.', { code: 'requires_product_config_v2' });
+  return config;
+}
+async function productPlanFinalize(media, operation, specs, assets, removedHashes, hashText) {
+  if (typeof hashText !== 'function') throw kitError('Mutation planning requires hashText(text).');
+  const previous = media.stageAPlanWrites || []; const nextWrites = [...previous];
+  for (const spec of specs) {
+    const before = await media.readText(spec.path);
+    const previousWrite = nextWrites.find((entry) => entry.path === spec.path);
+    const write = Object.freeze({ path: spec.path, contract: spec.contract, stage: 'registry', text: spec.text, precondition: previousWrite?.precondition || Object.freeze({ hash: await hashText(before) }), postcondition: Object.freeze({ hash: await hashText(spec.text) }) });
+    const index = nextWrites.findIndex((entry) => entry.path === spec.path);
+    if (index < 0) nextWrites.push(write); else nextWrites[index] = write;
+  }
+  const nextAssets = [...(media.stageAPlanAssets || [])].filter((entry) => !(removedHashes || []).includes(entry.path));
+  for (const asset of assets || []) {
+    const previousAsset = nextAssets.find((entry) => entry.path === asset.path);
+    const existing = media.fileIndex?.get(asset.path);
+    const entry = Object.freeze({ ...asset, precondition: previousAsset?.precondition || (existing ? { hash: existing.hash } : { absent: true }) });
+    const index = nextAssets.findIndex((item) => item.path === asset.path);
+    if (index < 0) nextAssets.push(entry); else nextAssets[index] = entry;
+  }
+  const removedCardImageHashes = [...new Set([...(media.stageARemovedCardImageHashes || []), ...(removedHashes || [])])].filter((path) => !nextAssets.some((asset) => asset.path === path));
+  const inventories = [...new Set([...nextWrites.map((entry) => media.fileIndex?.get(entry.path)?.inventory), ...nextAssets.map((entry) => productAssetLocation(media, entry.path, entry.inventory).inventory)].filter(Boolean))];
+  const plan = { operation, writes: Object.freeze(nextWrites), assets: Object.freeze(nextAssets), removedCardImageHashes: Object.freeze(removedCardImageHashes), affected: Object.freeze({ runtime: Object.freeze([]), book_manifests: Object.freeze([]), inventories: Object.freeze(inventories), catalog: Object.freeze(['catalog.json']), activation: Object.freeze(['media.ver']) }), publishOrder: Object.freeze(['asset', 'registry', 'inventory', 'catalog.json', 'media.ver']) };
+  const validation = await validateProductConfiguration(mutationSnapshot(media, plan));
+  return Object.freeze({ ...plan, validation });
+}
+async function productRegistryMutation(media, input, options, definition) {
+  const config = productPlanV2(media); const reference = config[definition.group];
+  const rows = await stageARows(media, reference, definition.contract);
+  const target = rows.find((row) => definition.keys.every((key) => row[key] === input[key]));
+  if (!target) throw kitError('Unknown product configuration item.', { code: 'unknown_item', path: reference.path });
+  const operation = input.operation || 'change';
+  const values = input.values || {}; let assets = []; let removed = [];
+  if (operation === 'move') {
+    if (!definition.orderGroups || Object.keys(values).length || input.image !== undefined) throw kitError('This item cannot be moved with those values.', { code: 'invalid_field' });
+    const siblings = rows.filter((row) => definition.orderGroups.every((field) => row[field] === target[field])).sort((a, b) => Number(a.order) - Number(b.order));
+    const position = Number(input.position);
+    if (!Number.isInteger(position) || position < 1 || position > siblings.length) throw kitError('Invalid position.', { code: 'invalid_field' });
+    siblings.splice(siblings.indexOf(target), 1); siblings.splice(position - 1, 0, target); siblings.forEach((row, index) => { row.order = String(index + 1); });
+  } else if (operation === 'change') {
+    if (Object.keys(values).some((key) => !definition.fields.includes(key))) throw kitError('Unsupported product configuration field.', { code: 'invalid_field' });
+    for (const [key, value] of Object.entries(values)) target[key] = String(value ?? '');
+    if (Object.hasOwn(values, 'enabled') && !['true', 'false'].includes(target.enabled)) throw kitError('Invalid enabled value.', { code: 'invalid_field' });
+    for (const prefix of ['default', 'journey']) if (definition.group === 'products' && (Object.hasOwn(values, `${prefix}_book_id`) !== Object.hasOwn(values, `${prefix}_experience_id`) || Boolean(target[`${prefix}_book_id`]) !== Boolean(target[`${prefix}_experience_id`]))) throw kitError(`Both ${prefix} identifiers are required.`, { code: 'invalid_field' });
+    if (input.image !== undefined) {
+      if (definition.group !== 'book_experiences') throw kitError('This item does not support a card image.', { code: 'invalid_field' });
+      const oldPath = target.card_image_url;
+      if (input.image === null) target.card_image_url = '';
+      else {
+        const image = input.image; const path = safeMediaPath(image.path);
+        if (!path.startsWith('image/') || !/^[a-f0-9]{64}$/.test(String(image.hash || ''))) throw kitError('Invalid experience card image path or hash.', { code: 'invalid_field' });
+        const result = checkMediaFileSize({ use: 'experience-card', mimeType: image.mime_type, sizeBytes: image.size });
+        if (!result.ok) throw kitError(result.message, { code: result.code, path });
+        target.card_image_url = path;
+        assets = [{ path, contract: 'asset', mime_type: image.mime_type, size: image.size, hash: image.hash, ...(image.inventory ? { inventory: image.inventory } : {}) }];
+      }
+      if (oldPath && oldPath !== target.card_image_url && !rows.some((row) => row !== target && row.card_image_url === oldPath)) removed.push(oldPath);
+    }
+  } else throw kitError('Unsupported product mutation operation.', { code: 'invalid_field' });
+  const before = await media.readText(reference.path);
+  const headers = parseCsv({ path: reference.path, contract: definition.contract }, CONTRACTS[definition.contract], before).headers;
+  const text = productPlanText(headers, rows);
+  return productPlanFinalize(media, `${definition.operation}:${operation}`, text === before ? [] : [{ path: reference.path, contract: definition.contract, text }], assets, removed, options.hashText);
+}
+async function planProductMutation(media, input, options = {}) {
+  return productRegistryMutation(media, input, options, { group: 'products', contract: 'platform-products', operation: 'product', keys: ['product_id'], fields: ['enabled', 'default_book_id', 'default_experience_id', 'journey_book_id', 'journey_experience_id'], orderGroups: [] });
+}
+async function planProductBookMutation(media, input, options = {}) {
+  return productRegistryMutation(media, input, options, { group: 'product_books', contract: 'platform-product-books', operation: 'product-book', keys: ['product_id', 'book_id'], fields: ['enabled'], orderGroups: ['product_id'] });
+}
+async function planProductBookExperienceMutation(media, input, options = {}) {
+  return productRegistryMutation(media, input, options, { group: 'product_book_experiences', contract: 'platform-product-book-experiences', operation: 'product-book-experience', keys: ['product_id', 'book_id', 'experience_id'], fields: ['enabled'] });
+}
+async function planBookExperienceMutation(media, input, options = {}) {
+  return productRegistryMutation(media, input, options, { group: 'book_experiences', contract: 'platform-book-experiences', operation: 'book-experience', keys: ['book_id', 'experience_id'], fields: [], orderGroups: ['book_id'] });
+}
+
 async function planLocalizedMetadataMutation(media, input, { hashText } = {}) {
   if (typeof hashText !== 'function') throw kitError('Mutation planning requires hashText(text).');
   const kinds = {
-    product: { group: 'product_names', contract: 'platform-product-names', keys: ['product_id'], fields: ['name', 'short_name'] },
-    book: { group: 'book_names', contract: 'platform-book-names', keys: ['book_id'], fields: ['name', 'short_name'] },
-    experience: { group: 'experience_names', contract: 'platform-experience-names', keys: ['book_id', 'experience_id'], fields: ['name'] }
+    product: { group: 'product_names', contract: 'platform-product-names', keys: ['product_id'], fields: ['name', 'short_name', 'description'] },
+    book: { group: 'book_names', contract: 'platform-book-names', keys: ['book_id'], fields: ['name', 'short_name', 'description'] },
+    experience: { group: 'experience_names', contract: 'platform-experience-names', keys: ['book_id', 'experience_id'], fields: ['name', 'kicker', 'note', 'description', 'features'] }
   };
   const kind = kinds[input?.entity]; const config = stageAConfig(media);
   if (!kind || !config) throw kitError('A supported entity and product configuration are required.');
@@ -2490,7 +2726,9 @@ async function planLocalizedMetadataMutation(media, input, { hashText } = {}) {
   const reference = config[kind.group]?.[input.language];
   if (!reference) throw kitError(`No ${kind.group} file is declared for ${input.language}.`, { code: 'unknown_language' });
   const values = input.values || {};
-  if (!Object.keys(values).length || Object.keys(values).some((name) => !kind.fields.includes(name))) throw kitError('Only names may be edited in stage A.', { code: 'invalid_field' });
+  const allowed = config.schema_version === 1 ? (input.entity === 'experience' ? ['name'] : ['name', 'short_name']) : kind.fields;
+  if (!Object.keys(values).length || Object.keys(values).some((name) => !allowed.includes(name))) throw kitError('Unsupported localized field.', { code: 'invalid_field' });
+  if (input.language === 'en' && Object.hasOwn(values, 'name') && !String(values.name || '').trim()) throw kitError('English name cannot be blank.', { code: 'invalid_field' });
   const rows = await stageARows(media, reference, kind.contract);
   const key = kind.keys.map((field) => String(input[field] || '')).join(':');
   const source = input.entity === 'product' ? await stageARows(media, config.products, 'platform-products') : input.entity === 'book' ? await stageARows(media, config.product_books, 'platform-product-books') : await stageARows(media, config.book_experiences, 'platform-book-experiences');
@@ -2498,12 +2736,19 @@ async function planLocalizedMetadataMutation(media, input, { hashText } = {}) {
   const file = { path: reference.path, contract: kind.contract };
   const before = await media.readText(reference.path);
   const exists = rows.some((row) => kind.keys.map((field) => row[field]).join(':') === key);
-  const text = exists ? updateItem(file, before, key, values) : insertItem(file, before, { ...Object.fromEntries(kind.keys.map((field) => [field, input[field]])), ...values });
+  let text;
+  if (config.schema_version === 1) text = exists ? updateItem(file, before, key, values) : insertItem(file, before, { ...Object.fromEntries(kind.keys.map((field) => [field, input[field]])), ...values });
+  else {
+    const headers = parseCsv(file, CONTRACTS[kind.contract], before).headers;
+    const target = rows.find((row) => kind.keys.map((field) => row[field]).join(':') === key);
+    if (target) Object.assign(target, values); else rows.push({ ...Object.fromEntries(kind.keys.map((field) => [field, input[field]])), ...values });
+    text = productPlanText(headers, rows);
+  }
   const previous = media.stageAPlanWrites || [];
   const prior = previous.find((write) => write.path === reference.path);
   const write = Object.freeze({ path: reference.path, contract: kind.contract, stage: 'registry', text, precondition: prior?.precondition || Object.freeze({ hash: await hashText(before) }), postcondition: Object.freeze({ hash: await hashText(text) }) });
   const writes = [...previous.filter((entry) => entry.path !== write.path), write];
-  const plan = { operation: 'localized-metadata:change', writes: Object.freeze(writes), affected: Object.freeze({ runtime: Object.freeze([]), book_manifests: Object.freeze([]), inventories: Object.freeze([...new Set(writes.map((entry) => media.fileIndex?.get(entry.path)?.inventory).filter(Boolean))]), catalog: Object.freeze(['catalog.json']), activation: Object.freeze(['media.ver']) }), publishOrder: Object.freeze(['registry', 'inventory', 'catalog.json', 'media.ver']) };
+  const plan = { operation: 'localized-metadata:change', writes: Object.freeze(writes), assets: Object.freeze(media.stageAPlanAssets || []), removedCardImageHashes: Object.freeze(media.stageARemovedCardImageHashes || []), affected: Object.freeze({ runtime: Object.freeze([]), book_manifests: Object.freeze([]), inventories: Object.freeze([...new Set([...writes.map((entry) => media.fileIndex?.get(entry.path)?.inventory), ...(media.stageAPlanAssets || []).map((entry) => productAssetLocation(media, entry.path, entry.inventory).inventory)].filter(Boolean))]), catalog: Object.freeze(['catalog.json']), activation: Object.freeze(['media.ver']) }), publishOrder: Object.freeze([...(media.stageAPlanAssets?.length ? ['asset'] : []), 'registry', 'inventory', 'catalog.json', 'media.ver']) };
   const validation = await validateProductConfiguration(mutationSnapshot(media, plan));
   return Object.freeze({ ...plan, validation });
 }
@@ -2513,17 +2758,20 @@ function mutationSnapshot(media, plan) {
   for (const write of plan.writes) if (write.path !== media.catalogFile.path && !write.path.endsWith('/manifest.json')) {
     const current = fileIndex.get(write.path) || {}; fileIndex.set(write.path, Object.freeze({ ...current, path: write.path, contract: write.contract, hash: write.postcondition.hash, size: encoder.encode(write.text).length, mime_type: current.mime_type || (write.path.endsWith('.json') ? 'application/json' : 'text/csv'), media_type: current.media_type || write.path.split('/')[0], mountId: current.mountId || media.catalog.mounts[0]?.mount_id, inventory: current.inventory || media.inventoryParts[0]?.path }));
   }
+  const originalAssets = new Map(media.stageAOriginalAssetEntries || []);
+  for (const path of plan.removedCardImageHashes || []) if (originalAssets.has(path)) { const original = originalAssets.get(path); if (original) fileIndex.set(path, original); else fileIndex.delete(path); }
+  for (const asset of plan.assets || []) { if (!originalAssets.has(asset.path)) originalAssets.set(asset.path, fileIndex.get(asset.path) || null); const current = fileIndex.get(asset.path) || {}; const location = productAssetLocation(media, asset.path, asset.inventory); fileIndex.set(asset.path, Object.freeze({ ...current, path: asset.path, contract: 'asset', hash: asset.hash, size: asset.size, mime_type: asset.mime_type, media_type: 'image', ...location })); }
   const books = media.books.map((book) => { const text = overlay.get(book.manifestPath); return text ? Object.freeze({ ...book, manifest: JSON.parse(text) }) : book; });
   const readText = async (path) => overlay.has(path) ? overlay.get(path) : media.readText(path);
   let catalog = media.catalog;
-  if (plan.operation === 'localized-metadata:change') {
+  const productPlan = plan.operation === 'localized-metadata:change' || /^(product|product-book|product-book-experience|book-experience):/.test(plan.operation);
+  if (productPlan) {
     catalog = structuredClone(media.catalog);
-    for (const group of ['product_names', 'book_names', 'experience_names']) for (const reference of Object.values(catalog.product_config?.[group] || {})) {
-      const write = plan.writes.find((entry) => entry.path === reference.path);
-      if (write) reference.hash = write.postcondition.hash;
-    }
+    const update = (value) => { if (!value || typeof value !== 'object') return; if (value.path && value.hash) { const write = plan.writes.find((entry) => entry.path === value.path); if (write) value.hash = write.postcondition.hash; return; } for (const child of Object.values(value)) update(child); };
+    update(catalog.product_config);
+    if (catalog.product_config?.schema_version === 2) { catalog.product_config.card_image_hashes ||= {}; for (const path of plan.removedCardImageHashes || []) delete catalog.product_config.card_image_hashes[path]; for (const asset of plan.assets || []) catalog.product_config.card_image_hashes[asset.path] = asset.hash; }
   }
-  return Object.freeze({ ...media, catalog, books: Object.freeze(books), fileIndex, readText, ...(plan.operation === 'localized-metadata:change' ? { stageAPlanWrites: plan.writes } : {}) });
+  return Object.freeze({ ...media, catalog, books: Object.freeze(books), fileIndex, readText, ...(productPlan ? { stageAPlanWrites: plan.writes, stageAPlanAssets: plan.assets || [], stageARemovedCardImageHashes: plan.removedCardImageHashes || [], stageAOriginalAssetEntries: originalAssets } : {}) });
 }
 
 function readItems(file, text, { view = '' } = {}) {
@@ -2534,7 +2782,7 @@ function readItems(file, text, { view = '' } = {}) {
   const table = parseCsv(file, contract, text);
   if (view === 'chapters' && !table.headers.includes('chapter_name')) throw kitError(`${file.path} uses the book chapter registry.`, { path: file.path });
   if (view === 'chapters') { const chapters = new Map(); for (const row of table.rows) { if (!chapters.has(row.cid)) chapters.set(row.cid, { key: row.cid, label: row.cid, values: { cid: row.cid, chapter_name: row.chapter_name }, problems: [] }); else if (chapters.get(row.cid).values.chapter_name !== row.chapter_name) chapters.get(row.cid).problems.push(`Chapter ${row.cid} has different chapter names.`); } return Object.freeze({ fields: Object.freeze([{ name: 'cid', label: fieldLabel('cid'), editable: false, type: 'text', required: true }, { name: 'chapter_name', label: fieldLabel('chapter_name'), editable: true, type: 'text', required: false }]), items: Object.freeze([...chapters.values()]) }); }
-  const locked = [...contract.locked, ...(contract.id === 'composition' && table.headers.includes('order') ? ['order'] : []), ...(['source-master', 'localized-master'].includes(contract.id) && table.headers.includes('chapter_name') ? ['chapter_name'] : [])];
+  const locked = [...(file?._productConfigVersion === 2 && ['platform-product-names', 'platform-book-names', 'platform-experience-names'].includes(contract.id) ? contract.key : contract.locked), ...(contract.id === 'composition' && table.headers.includes('order') ? ['order'] : []), ...(['source-master', 'localized-master'].includes(contract.id) && table.headers.includes('chapter_name') ? ['chapter_name'] : [])];
   return Object.freeze({ fields: Object.freeze(table.headers.map((name) => { const declaration = fieldDeclaration(contract, name); return { name, label: fieldLabel(name), editable: fileEditable(file, contract) && !locked.includes(name), type: declaration.type, required: declaration.required === true }; })), items: Object.freeze(table.rows.map((row) => ({ key: keyOf(contract, row), label: labelOf(contract, row), values: row, problems: [] }))) });
 }
 
@@ -2543,7 +2791,7 @@ function updateItem(file, text, key, values, { view = '' } = {}) {
   const contract = contractFor(file); assertEditable(file, contract); if (contract.format === 'json') { JSON.parse(values?.json); return String(values.json); }
   const table = parseCsv(file, contract, text); const targets = table.rows.map((row, index) => ({ row, index })).filter(({ row }) => view === 'chapters' ? row.cid === key : keyOf(contract, row) === key); if (!targets.length) throw kitError(`${file.path} has no item ${key}.`, { path: file.path, key });
   if (view === 'chapters' && !table.headers.includes('chapter_name')) throw kitError(`${file.path} uses the book chapter registry.`, { path: file.path });
-  const locked = [...contract.locked, ...(contract.id === 'composition' && table.headers.includes('order') ? ['order'] : []), ...(['source-master', 'localized-master'].includes(contract.id) && table.headers.includes('chapter_name') ? ['chapter_name'] : [])];
+  const locked = [...(file?._productConfigVersion === 2 && ['platform-product-names', 'platform-book-names', 'platform-experience-names'].includes(contract.id) ? contract.key : contract.locked), ...(contract.id === 'composition' && table.headers.includes('order') ? ['order'] : []), ...(['source-master', 'localized-master'].includes(contract.id) && table.headers.includes('chapter_name') ? ['chapter_name'] : [])];
   const editable = view === 'chapters' ? ['chapter_name'] : table.headers.filter((name) => !locked.includes(name)); const changes = Object.entries(values || {}).map(([field, value]) => [field, String(value ?? '').replace(/\r\n?/g, '\n')]);
   for (const [field, value] of changes) { if (!table.headers.includes(field) && !(view === 'chapters' && field === 'chapter_name')) throw kitError(`${field} is not a field of ${file.path}.`, { path: file.path, key, field }); if (!editable.includes(field) && targets.some(({ row }) => row[field] !== value)) throw kitError(`${field} cannot be changed here.`, { path: file.path, key, field }); }
   const parsed = linesOf(text); let changed = false; for (const { index } of targets) { const line = parsed.lines[parsed.rowLines[index]]; const fields = line.text.split('#'); for (const [field, value] of changes) { const column = table.headers.indexOf(field); if (!editable.includes(field) || decode(fields[column]) === value) continue; try { fields[column] = encode(value); } catch (error) { throw kitError(error.message, { path: file.path, key, field }); } changed = true; } line.text = fields.join('#'); }
@@ -2718,17 +2966,21 @@ async function checkSave(media, file, newText, { readText = media?.readText, exi
   if (blocking.length || typeof readText !== 'function') return Object.freeze({ blocking: Object.freeze(blocking), pending: Object.freeze(pending), workspace: Boolean(workspace), readText: Boolean(readText) });
   const originalText = await readText(file.path);
   if (file.contract?.startsWith('platform-')) {
-    const allowed = { 'platform-product-names': ['name', 'short_name'], 'platform-book-names': ['name', 'short_name'], 'platform-experience-names': ['name'] }[file.contract];
+    const isProductV2 = media.catalog?.product_config?.schema_version === 2;
+    const allowed = (isProductV2 ? { 'platform-product-names': ['name', 'short_name', 'description'], 'platform-book-names': ['name', 'short_name', 'description'], 'platform-experience-names': ['name', 'kicker', 'note', 'description', 'features'], 'platform-products': ['enabled', 'order', 'default_book_id', 'default_experience_id', 'journey_book_id', 'journey_experience_id'], 'platform-product-books': ['enabled', 'order'], 'platform-product-book-experiences': ['enabled'], 'platform-book-experiences': ['order', 'card_image_url'] } : { 'platform-product-names': ['name', 'short_name'], 'platform-book-names': ['name', 'short_name'], 'platform-experience-names': ['name'] })[file.contract];
     if (!allowed) blocking.push({ path: file.path, message: 'Only localized names may be edited in Stage A.' });
     else {
-      const contract = contractFor(file); const before = parseCsv(file, contract, originalText).rows; const after = parseCsv(file, contract, newText).rows;
+      const contract = contractFor(file); const before = parseCsv(file, contract, originalText).rows; const parsedAfter = parseCsv(file, contract, newText); const after = parsedAfter.rows;
       const rowKey = (row) => contract.key.map((name) => row[name]).join(':');
       for (const row of before) {
         const next = after.find((candidate) => rowKey(candidate) === rowKey(row));
         if (!next) { blocking.push({ path: file.path, key: rowKey(row), message: 'Stage A cannot remove or change a metadata key.' }); continue; }
-        for (const name of contract.headers.filter((field) => !contract.key.includes(field) && !allowed.includes(field))) if (row[name] !== next[name]) blocking.push({ path: file.path, key: rowKey(row), field: name, message: 'Only localized names may be edited in Stage A.' });
+        for (const name of parsedAfter.headers.filter((field) => !contract.key.includes(field) && !allowed.includes(field))) if (row[name] !== next[name]) blocking.push({ path: file.path, key: rowKey(row), field: name, message: 'Only localized names may be edited in Stage A.' });
       }
-      for (const row of after.filter((item) => !before.some((previous) => rowKey(previous) === rowKey(item)))) for (const name of contract.headers.filter((field) => !contract.key.includes(field) && !allowed.includes(field))) if (row[name]) blocking.push({ path: file.path, key: rowKey(row), field: name, message: 'Only localized names may be edited in Stage A.' });
+      for (const row of after.filter((item) => !before.some((previous) => rowKey(previous) === rowKey(item)))) {
+        if (isProductV2 && !['platform-product-names', 'platform-book-names', 'platform-experience-names'].includes(file.contract)) blocking.push({ path: file.path, key: rowKey(row), message: 'Creating product entities is not supported.' });
+        else for (const name of parsedAfter.headers.filter((field) => !contract.key.includes(field) && !allowed.includes(field))) if (row[name]) blocking.push({ path: file.path, key: rowKey(row), field: name, message: 'This field cannot be edited.' });
+      }
       if (!blocking.length) {
         const plan = { operation: 'localized-metadata:change', writes: [{ path: file.path, contract: file.contract, text: newText, precondition: { hash: await stageAHash(originalText) }, postcondition: { hash: await stageAHash(newText) } }] };
         const report = await validateProductConfiguration(mutationSnapshot({ ...media, readText }, plan));
@@ -2859,6 +3111,12 @@ async function runtimeProjection(media, book) {
 async function publish(media, { readText, hashOf, workspace = null, releaseLabel = '', updatedAt = new Date().toISOString() } = {}) {
   if (typeof readText !== 'function' || typeof hashOf !== 'function') throw kitError('publish requires readText and hashOf functions.'); const writes = []; const changed = []; const blocking = []; const pending = []; const catalog = structuredClone(media.catalog);
   blocking.push(...(media.problems || []));
+  for (const asset of media.stageAPlanAssets || []) {
+    try {
+      const actual = String(await hashOf(asset.path, null)).toLowerCase();
+      if (actual !== asset.hash) blocking.push({ path: asset.path, code: 'hash_mismatch', message: 'Staged asset hash does not match its bytes.' });
+    } catch (error) { blocking.push({ path: asset.path, code: 'missing_asset', message: error.message }); }
+  }
   try {
     if (compareKitVersions(catalog.minimum_kit_version, KIT_VERSION) > 0) throw new Error('The minimum exceeds the Content-Kit version in use.');
   } catch (error) { blocking.push({ path: 'catalog.json', field: 'minimum_kit_version', message: error.message }); }
@@ -2883,12 +3141,35 @@ async function publish(media, { readText, hashOf, workspace = null, releaseLabel
     const text = `${JSON.stringify(manifest, null, 2)}\n`; if (text !== oldText) { writes.push({ path: book.manifestPath, text }); changed.push(book.manifestPath); }
     const manifestHash = String(await hashOf(book.manifestPath, text)).toLowerCase(); const catalogBook = catalog.books.find((entry) => entry.book_id === book.id); catalogBook.manifest_hash = manifestHash;
   }
+  if (media.stageAPlanWrites?.length || media.stageAPlanAssets?.length || media.stageARemovedCardImageHashes?.length) {
+    for (const part of media.inventoryParts || []) {
+      const inventory = structuredClone(part.value);
+      const entries = [];
+      for (const entry of media.fileIndex.values()) {
+        if (entry.inventory !== part.path) continue;
+        const { mountId, inventory: inventoryPath, _productConfigVersion, ...stored } = entry;
+        const generated = writes.find((write) => write.path === entry.path);
+        if (generated) { stored.hash = String(await hashOf(entry.path, generated.text)).toLowerCase(); stored.size = new TextEncoder().encode(generated.text).length; }
+        entries.push(stored);
+      }
+      entries.sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
+      inventory.files = entries; inventory.content_kit_version = KIT_VERSION;
+      const text = `${JSON.stringify(inventory, null, 2)}\n`;
+      const before = await readText(part.path);
+      if (text !== before) { writes.push({ path: part.path, text }); changed.push(part.path); }
+      const hash = String(await hashOf(part.path, text)).toLowerCase();
+      if (!/^[a-f0-9]{64}$/.test(hash)) { blocking.push({ path: part.path, message: 'SHA-256 hash must be 64 lowercase hexadecimal characters.' }); continue; }
+      const mount = catalog.mounts.find((item) => item.mount_id === part.mountId);
+      const declaration = mount?.inventories?.find((item) => item.path === part.path);
+      if (!declaration) blocking.push({ path: part.path, message: 'Inventory is not declared in its mount.' }); else declaration.hash = hash;
+    }
+  }
   delete catalog.schema_version; catalog.content_kit_version = KIT_VERSION; catalog.content_version = releaseLabel || catalog.content_version;
   for (const mount of catalog.mounts || []) if (!mount.prefixes?.length) delete mount.prefixes;
   const oldCatalog = await readText('catalog.json'); const withoutTimestamp = `${JSON.stringify(catalog, null, 2)}\n`; if (withoutTimestamp !== oldCatalog) catalog.updated_at = updatedAt;
   const catalogText = `${JSON.stringify(catalog, null, 2)}\n`; if (catalogText !== oldCatalog) { writes.push({ path: 'catalog.json', text: catalogText }); changed.push('catalog.json'); }
-  return Object.freeze({ writes: Object.freeze(writes), changed: Object.freeze(changed), problems: Object.freeze({ blocking: Object.freeze(blocking), pending: Object.freeze(pending) }), workspace: Boolean(workspace) });
+  return Object.freeze({ writes: Object.freeze(writes), assets: Object.freeze(media.stageAPlanAssets || []), changed: Object.freeze(changed), problems: Object.freeze({ blocking: Object.freeze(blocking), pending: Object.freeze(pending) }), workspace: Boolean(workspace) });
 }
 
-globalThis.MyGitaContentKit = Object.freeze({ KIT_API, KIT_VERSION, KIT_BUILD, describe, checkMediaFileSize, listProducts, listMediaProducts, listMediaBooks, listMediaExperiences, readMediaExperience, validateProductConfiguration, configuredExperiences, usage, openMedia, openMediaSnapshot, validationRegistries, contributorPortraitProblems, validateContributorPortraits, resolveContributorPortrait, encodeItemKey, collections, contentTree, validateNavigationViews, listNavigationViews, readNavigationView, navigationCoverage, planNavigationVerseMutation, planNavigationGroupMutation, planNavigationViewMutation, planItemMutation, planVariantMutation, planDefaultMutation, planCollectionMutation, planLocalizedMetadataMutation, mutationSnapshot, readItems, updateItem, insertItem, removeItem, newFile, checkFile, validateChapterRegistry, validateBookChapters, addToManifest, removeFromManifest, buildReferenceGraph, planMove, related, checkSave, publish });
+globalThis.MyGitaContentKit = Object.freeze({ KIT_API, KIT_VERSION, KIT_BUILD, describe, checkMediaFileSize, listProducts, SUPPORTED_PLAYER_TEMPLATES, resolveProductAvailability, listMediaProducts, listMediaBooks, listMediaExperiences, readMediaExperience, validateProductConfiguration, configuredExperiences, usage, openMedia, openMediaSnapshot, validationRegistries, contributorPortraitProblems, validateContributorPortraits, resolveContributorPortrait, encodeItemKey, collections, contentTree, validateNavigationViews, listNavigationViews, readNavigationView, navigationCoverage, planNavigationVerseMutation, planNavigationGroupMutation, planNavigationViewMutation, planItemMutation, planVariantMutation, planDefaultMutation, planCollectionMutation, planProductMutation, planProductBookMutation, planProductBookExperienceMutation, planBookExperienceMutation, planLocalizedMetadataMutation, mutationSnapshot, readItems, updateItem, insertItem, removeItem, newFile, checkFile, validateChapterRegistry, validateBookChapters, addToManifest, removeFromManifest, buildReferenceGraph, planMove, related, checkSave, publish });
 })();
