@@ -304,3 +304,7 @@ Saved validated newer root configuration on background checks; compared all cata
 ## W-0050 · 2027-01-02 · Codex · S-25 Media-aware regression
 1. Home order and visibility follow the v1/v2 registries. Controlled Yoga fixtures cover renderer, delayed audio, refresh and hidden links. Sara questions wait for content hydration.
 2. All 19 regression commands passed on current Media 454d3c5 (Yoga hidden) and compatibility ab49787 (Yoga enabled, Sara deck and fallback covered). No Media edits, commit, push or release.
+
+## W-0051 · 2027-01-02 · Codex · S-15 fixed mobile controls
+1. Gita Sara scrolls inside the renderer. Header, footer and short-screen menu checks passed.
+2. Chrome touch emulation passed for vertical scrolling, both horizontal directions and controls. Current Media passed all 19 regression commands in an isolated rerun. Compatibility Gita browser passed. No commit, push or release.

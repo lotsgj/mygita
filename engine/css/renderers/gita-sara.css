@@ -42,7 +42,6 @@ html[data-content-hydrating="true"] .gita-sara-media-error { visibility: hidden;
 .gita-sara-corner-nav:hover, .gita-sara-corner-nav:focus-visible { background: #fffdf8; color: var(--saffron); outline: 2px solid rgba(183,93,42,.2); }
 
 @media (max-width: 760px) {
-  .gita-sara-root { height: auto; }
   .gita-sara-layout { height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; gap: 9px; }
   .gita-sara-root.gita-sara-questions-hidden .gita-sara-layout { grid-template-columns: minmax(0, 1fr); }
   .gita-sara-panel { height: clamp(350px, 68vh, 620px); }
@@ -63,7 +62,31 @@ html[data-content-hydrating="true"] .gita-sara-media-error { visibility: hidden;
   .gita-sara-question-stage p { font-size: clamp(22px, 6vw, 30px); }
 }
 
-html.mobile-layout .gita-sara-root { height: auto; }
+/* Keep the header and playback bar outside the scrolling verse content. */
+html.mobile-layout #app:has(.gita-sara-root) {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+html.mobile-layout .shell:has(> .gita-sara-root) {
+  height: 100%;
+  min-height: 0;
+  grid-template-rows: 54px 12px minmax(0, 1fr);
+}
+/* Leave room for both bars when the menu opens on a short screen. */
+html.mobile-layout .shell:has(> .gita-sara-root) .top-menu-panel {
+  max-height: calc(100vh - 132px);
+  max-height: calc(100dvh - 132px);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+html.mobile-layout .gita-sara-root {
+  position: relative;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
 html.mobile-layout .gita-sara-layout { height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; gap: 9px; }
 html.mobile-layout .gita-sara-root.gita-sara-questions-hidden .gita-sara-layout { grid-template-columns: minmax(0, 1fr); }
 html.mobile-layout .gita-sara-panel { height: clamp(350px, 68vh, 620px); }

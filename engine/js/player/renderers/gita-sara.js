@@ -89,7 +89,7 @@ export function createGitaSaraRenderer({ translate = (_key, fallback) => fallbac
     // Resolve after rendering so the new verse height determines the question offset.
     const panel = root.querySelector(`[data-sara-panel="${name}"]`);
     const target = panel && !panel.hidden ? panel : root.querySelector('[data-sara-panel="text"]');
-    target.scrollIntoView({ block: 'start', behavior: 'instant' });
+    root.scrollTop = target.offsetTop;
   }
 
   function fitElement(role, maximum, minimum) {

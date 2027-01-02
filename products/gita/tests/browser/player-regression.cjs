@@ -154,7 +154,20 @@ async function checkSaraSwipes(page, base, rows) {
   };
   const panel = (name) => page.locator(`[data-sara-panel="${name}"]`);
   const sid = page.locator('#sid-label');
+  const viewport = async () => page.evaluate(() => {
+    const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
+    const header = rect('.topbar');
+    const content = rect('#renderer-root');
+    const controls = rect('.controlbar');
+    return {
+      header: header.top, controls: controls.top,
+      contained: scrollY === 0 && header.top >= 0 && header.bottom <= content.top &&
+        content.bottom <= controls.top && controls.bottom <= innerHeight
+    };
+  });
   await open(rows[0]);
+  const initial = await viewport();
+  assert.ok(initial.contained, 'only the content area should scroll between the menu and controls');
   await gesture(panel('media'), 120);
   assert.equal(await sid.innerText(), rows[0].sid, 'previous stops at the first verse');
   await gesture(panel('text'), 10, -150);
@@ -172,9 +185,13 @@ async function checkSaraSwipes(page, base, rows) {
         const aligned = await target.evaluate(async (el) => {
           await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
           const box = el.getBoundingClientRect();
-          const atEnd = scrollY + innerHeight >= document.documentElement.scrollHeight - 1;
-          return Math.abs(box.top) <= 1 || (atEnd && box.top > 0 && box.bottom <= innerHeight);
+          const root = el.closest('#renderer-root');
+          const frame = root.getBoundingClientRect();
+          const atEnd = root.scrollTop + root.clientHeight >= root.scrollHeight - 1;
+          return Math.abs(box.top - frame.top) <= 1 ||
+            (atEnd && box.top > frame.top && box.bottom <= frame.bottom + 1);
         });
+        assert.deepEqual(await viewport(), initial, `fixed controls after swiping on ${name}`);
         assert.ok(aligned, `${name} stays in view after swiping to ${expected.sid}`);
         assert.equal(await panel('questions').isVisible(), visible);
       }
@@ -182,6 +199,28 @@ async function checkSaraSwipes(page, base, rows) {
   }
   await page.keyboard.press('q');
   await panel('questions').waitFor({ state: 'hidden' });
+  const longest = rows.reduce((a, b) => a.source.shloka.length > b.source.shloka.length ? a : b);
+  await open(longest);
+  await page.setViewportSize({ width: 844, height: 390 });
+  const landscape = await viewport();
+  assert.ok(landscape.contained);
+  await page.locator('#menu-button').tap();
+  const menu = page.locator('#top-menu');
+  await menu.waitFor();
+  const menuBox = await menu.boundingBox();
+  assert.ok(menuBox.y + menuBox.height <= landscape.controls, 'open menu fits above the playback bar');
+  await menu.locator('button:visible').last().scrollIntoViewIfNeeded();
+  assert.deepEqual(await viewport(), landscape);
+  await page.locator('#menu-button').tap();
+  const reachedEnd = await page.locator('#renderer-root').evaluate((root) => {
+    root.scrollTop = root.scrollHeight;
+    const text = root.querySelector('[data-sara-panel="text"]');
+    return root.scrollTop > 0 && text.scrollHeight <= text.clientHeight + 1 &&
+      text.getBoundingClientRect().bottom <= root.getBoundingClientRect().bottom + 1;
+  });
+  assert.ok(reachedEnd, 'long text remains readable to the end in landscape');
+  assert.deepEqual(await viewport(), landscape);
+  await page.setViewportSize({ width: 390, height: 844 });
   await open(rows.at(-1));
   await gesture(panel('media'), -120);
   assert.equal(await sid.innerText(), rows.at(-1).sid, 'next stops at the last verse');
