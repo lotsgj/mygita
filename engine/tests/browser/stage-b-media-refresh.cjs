@@ -11,11 +11,11 @@ const server = http.createServer((req,res) => { const rel=decodeURIComponent(new
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
 const read = rel => fs.readFileSync(path.join(media,rel),'utf8');
 (async () => {
- const original=JSON.parse(read('catalog.json')); const settings=structuredClone(original); const v2=original.product_config.schema_version===2;
- const ref=v2?settings.product_config.product_book_experiences:settings.product_config.book_experiences;
- let table=read(ref.path); const oldTable=table;
- table=v2?table.replace('bhagavad-gita#bhagavad-gita#gita-yoga#true','bhagavad-gita#bhagavad-gita#gita-yoga#false'):table.replace('bhagavad-gita#gita-yoga#player-2#true#','bhagavad-gita#gita-yoga#player-2#false#');
- assert.notEqual(table,oldTable); ref.hash=hash(table);
+ const gitaVisibility = require('./gita-visibility.cjs');
+ const { catalog: original, table: initial } = gitaVisibility(read, { 'gita-yoga': true });
+ const { catalog: settings, table, ref } = gitaVisibility(read, { 'gita-yoga': false });
+ const v2 = original.product_config.schema_version === 2;
+ assert.notEqual(initial, table);
  const changed=new Map([[ref.path,table]]);
  if (!v2) { const products=settings.product_config.products; const old=read(products.path); const next=old.replace('#bhagavad-gita#gita-yoga#bhagavad-gita#gita-700','#bhagavad-gita#gita-chant#bhagavad-gita#gita-700'); assert.notEqual(old,next); products.hash=hash(next); changed.set(products.path,next); }
  const verseCatalog=structuredClone(original); const book=verseCatalog.books.find(x=>x.book_id==='bhagavad-gita'); const manifest=JSON.parse(read(book.manifest));
@@ -27,7 +27,8 @@ const read = rel => fs.readFileSync(path.join(media,rel),'utf8');
  for (const scenario of ['settings','hidden-resume','verse']) {
   let published=false; const context=await browser.newContext({serviceWorkers:'block'});context.setDefaultTimeout(20000);
   await context.addInitScript(()=>{window.__MYGITA_PROFILE_API__={async getSession(){return {ok:true,profileIds:[]}},async getProfile(profileId){return {ok:true,profile:{profileId,fields:{name:'Reader',preferred_language:'English'}}}},async verifyProfile(id){return this.getProfile(id)},async forgetSession(){return {ok:true}},async renderVerificationTurnstile(){return {token:async()=>'test',reset(){}}}}});
-  await context.route('https://media.gitajyoti.org/**',async route=>{const u=new URL(route.request().url());const rel=decodeURIComponent(u.pathname).replace(/^\/+/, ''); if(rel==='catalog.json')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(!published?original:scenario==='verse'?verseCatalog:settings)});const map=scenario==='verse'?verseChanged:changed;const next=map.get(rel); const requested=u.searchParams.get('v'); if(next && requested===hash(next))return route.fulfill({status:200,contentType:mime[path.extname(rel)]||'application/octet-stream',body:next});const file=path.resolve(media,rel);if(!file.startsWith(media+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())return route.fulfill({status:404});return route.fulfill({status:200,contentType:mime[path.extname(file)]||'application/octet-stream',body:fs.readFileSync(file)});});
+  await context.route('https://media.gitajyoti.org/**',async route=>{const u=new URL(route.request().url());const rel=decodeURIComponent(u.pathname).replace(/^\/+/, ''); if(rel==='catalog.json')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(!published?original:scenario==='verse'?verseCatalog:settings)});if (rel === ref.path && u.searchParams.get('v') === hash(initial)) return route.fulfill({status:200,contentType:'text/csv',body:initial});
+  const map=scenario==='verse'?verseChanged:changed;const next=map.get(rel); const requested=u.searchParams.get('v'); if(next && requested===hash(next))return route.fulfill({status:200,contentType:mime[path.extname(rel)]||'application/octet-stream',body:next});const file=path.resolve(media,rel);if(!file.startsWith(media+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())return route.fulfill({status:404});return route.fulfill({status:200,contentType:mime[path.extname(file)]||'application/octet-stream',body:fs.readFileSync(file)});});
   const page=await context.newPage(); await page.goto(base,{waitUntil:'domcontentloaded'});await page.locator('#profile-attach-id').fill('GJ-0000-0001');await page.getByRole('button',{name:'Continue'}).click();await page.locator('#gita-yoga-link').waitFor();
   const open=async (experience,sid='2.47')=>{await page.goto(`${base}?product=bhagavad-gita&book=bhagavad-gita&play=${experience}&sid=${sid}`,{waitUntil:'domcontentloaded'});await page.locator('#app').waitFor(); await page.waitForFunction(()=>document.querySelector('#sid-label')?.textContent.includes('2.47'));};
   if(scenario==='hidden-resume') await open('gita-yoga');

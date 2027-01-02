@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const crypto = require('node:crypto');
+const gitaVisibility = require('./gita-visibility.cjs');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 const app = path.resolve(__dirname, '../../..');
@@ -13,14 +13,11 @@ const source = path.resolve(process.env.MYGITA_MEDIA_ROOT || path.join(app, '../
   let browser, context;
   try {
     fs.cpSync(source, media, {recursive:true, filter:(entry)=>!entry.split(path.sep).includes('.git')});
-    const catalogPath=path.join(media,'catalog.json');
-    const catalog=JSON.parse(fs.readFileSync(catalogPath,'utf8'));
-    const v2=catalog.product_config.schema_version===2;
-    const ref=v2?catalog.product_config.product_book_experiences:catalog.product_config.book_experiences;
-    const file=path.join(media,ref.path);let text=fs.readFileSync(file,'utf8');const original=text;
-    const disabled=v2?'gita-yoga':'gita-chant';
-    text=v2?text.replace('bhagavad-gita#bhagavad-gita#gita-yoga#true','bhagavad-gita#bhagavad-gita#gita-yoga#false'):text.replace('bhagavad-gita#gita-chant#player-4#true#','bhagavad-gita#gita-chant#player-4#false#');
-    assert.notEqual(text,original);fs.writeFileSync(file,text);ref.hash=crypto.createHash('sha256').update(text).digest('hex');fs.writeFileSync(catalogPath,JSON.stringify(catalog));
+    const read = (file) => fs.readFileSync(path.join(media, file), 'utf8');
+    const disabled = JSON.parse(read('catalog.json')).product_config.schema_version === 2 ? 'gita-yoga' : 'gita-chant';
+    const { catalog, ref, table } = gitaVisibility(read, { [disabled]: false });
+    fs.writeFileSync(path.join(media, ref.path), table);
+    fs.writeFileSync(path.join(media, 'catalog.json'), JSON.stringify(catalog));
     browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
     context=await browser.newContext();context.setDefaultTimeout(30000);
     await context.addInitScript(()=>{window.__MYGITA_PROFILE_API__={async getSession(){return {ok:true,profileIds:[]}},async getProfile(profileId){return {ok:true,profile:{profileId,fields:{name:'Reader',preferred_language:'English'}}}},async verifyProfile(id){return this.getProfile(id)},async forgetSession(){return {ok:true}},async renderVerificationTurnstile(){return {token:async()=>'test',reset(){}}}}});

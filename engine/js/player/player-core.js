@@ -1637,7 +1637,7 @@ function render(options = {}) {
   state.panelLanguages = resolvePanelLanguages({ panels: experience?.panels || [], languageModel: distribution().languages, preferred: state.language, overrides: state.panelLanguageOverrides, availableLanguages: Object.keys(row.languages || {}).concat(distribution().languages.source) });
   state.renderer.render(row, state.language, state.panelLanguages);
   syncQuestionsMenu();
-  document.getElementById('renderer-root').scrollTop = 0;
+  if (!options.swipePanel) document.getElementById('renderer-root').scrollTop = 0;
   state.experienceResumes.set(`${state.activeProductId}:${play}`, {
     product: state.activeProductId,
     experience: play,
@@ -1706,13 +1706,19 @@ function updateUrl() {
   history.replaceState(null, '', next);
 }
 
-function navigate(offset, source = offset > 0 ? 'next' : 'previous') {
+function navigate(offset, source = offset > 0 ? 'next' : 'previous', swipeTarget = null) {
   const nextSid = state.navigationModel ? stepNavigationSid(state.navigationModel, state.navigationViewId, currentRow()?.sid, offset) : null;
   if (state.navigationModel && !nextSid) return;
   const next = state.navigationModel ? findSid(nextSid) : state.index + offset;
   if (next < 0 || next >= state.dataset.rows.length) return;
+  const swipePanel = swipeTarget && document.documentElement.classList.contains('mobile-layout')
+    ? state.renderer.swipePanel?.(swipeTarget) : null;
   state.index = next;
-  render({ source });
+  render({ source, swipePanel });
+  if (swipePanel) {
+    state.renderer.restoreSwipePanel(swipePanel);
+    return;
+  }
   if (matchMedia('(max-width: 760px)').matches) window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -1737,7 +1743,7 @@ function finishSwipe(event) {
   const deltaY = event.changedTouches[0].clientY - swipe.y;
   if (Date.now() - swipe.startedAt > 1200) return;
   if (Math.abs(deltaX) < 55 || Math.abs(deltaX) < Math.abs(deltaY) * 1.25) return;
-  navigate(deltaX < 0 ? 1 : -1, 'swipe');
+  navigate(deltaX < 0 ? 1 : -1, 'swipe', event.target);
 }
 
 function setLanguage(language) {

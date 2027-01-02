@@ -5485,18 +5485,18 @@ function createGitaSaraRenderer({ translate = (_key, fallback) => fallback, gita
     root.classList.add('gita-sara-root');
     root.innerHTML = `
       <div class="gita-sara-layout">
-        <article class="gita-sara-panel gita-sara-text-panel" data-sara-panel="text">
-          <div class="gita-sara-text gita-sara-shloka" data-role="shloka"></div>
-          <div class="gita-sara-text gita-sara-transliteration" data-role="transliteration"></div>
-          <div class="gita-sara-text gita-sara-meaning" data-role="meaning"></div>
-          <div class="gita-sara-text gita-sara-word" data-role="word"></div>
-        </article>
         <section class="gita-sara-panel gita-sara-media-panel" data-sara-panel="media" aria-label="${translate('gitaSara.media', 'Illustration')}">
           <div class="gita-sara-media-stage" data-role="media-stage"></div>
           <p class="gita-sara-media-caption" data-role="media-caption" hidden></p>
           <button class="gita-sara-corner-nav previous" type="button" data-media-action="previous" aria-label="${translate('gitaSara.previousMedia', 'Previous illustration')}">‹</button>
           <button class="gita-sara-corner-nav next" type="button" data-media-action="next" aria-label="${translate('gitaSara.nextMedia', 'Next illustration')}">›</button>
         </section>
+        <article class="gita-sara-panel gita-sara-text-panel" data-sara-panel="text">
+          <div class="gita-sara-text gita-sara-shloka" data-role="shloka"></div>
+          <div class="gita-sara-text gita-sara-transliteration" data-role="transliteration"></div>
+          <div class="gita-sara-text gita-sara-meaning" data-role="meaning"></div>
+          <div class="gita-sara-text gita-sara-word" data-role="word"></div>
+        </article>
         <section class="gita-sara-panel gita-sara-question-panel" data-sara-panel="questions" aria-label="${translate('gitaSara.questions', 'Contemplation questions')}">
           <button class="gita-sara-question-toggle" type="button" data-text-action="toggle-all" aria-label="${translate('gitaSara.showAllQuestions', 'Show all questions')}" aria-pressed="false">✦</button>
           <div class="gita-sara-question-stage" data-role="question-stage"></div>
@@ -5543,6 +5543,17 @@ function createGitaSaraRenderer({ translate = (_key, fallback) => fallback, gita
     requestAnimationFrame(fitText);
   }
 
+  function swipePanel(target) {
+    return target.closest('[data-sara-panel]')?.dataset.saraPanel;
+  }
+
+  function restoreSwipePanel(name) {
+    // Resolve after rendering so the new verse height determines the question offset.
+    const panel = root.querySelector(`[data-sara-panel="${name}"]`);
+    const target = panel && !panel.hidden ? panel : root.querySelector('[data-sara-panel="text"]');
+    target.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }
+
   function fitElement(role, maximum, minimum) {
     const element = root.querySelector(`[data-role="${role}"]`);
     if (!element?.clientHeight || getComputedStyle(element).display === 'none') return;
@@ -5565,7 +5576,7 @@ function createGitaSaraRenderer({ translate = (_key, fallback) => fallback, gita
 
   return {
     id: 'gita-sara', supportsQuestions: true, questionsVisible: () => questionsVisible,
-    mount, render, fitText, toggleQuestions,
+    mount, render, fitText, toggleQuestions, swipePanel, restoreSwipePanel,
     destroy() { if (root) { root.classList.remove('gita-sara-root'); root.textContent = ''; } root = null; }
   };
 }
@@ -7415,7 +7426,7 @@ function render(options = {}) {
   state.panelLanguages = resolvePanelLanguages({ panels: experience?.panels || [], languageModel: distribution().languages, preferred: state.language, overrides: state.panelLanguageOverrides, availableLanguages: Object.keys(row.languages || {}).concat(distribution().languages.source) });
   state.renderer.render(row, state.language, state.panelLanguages);
   syncQuestionsMenu();
-  document.getElementById('renderer-root').scrollTop = 0;
+  if (!options.swipePanel) document.getElementById('renderer-root').scrollTop = 0;
   state.experienceResumes.set(`${state.activeProductId}:${play}`, {
     product: state.activeProductId,
     experience: play,
@@ -7484,13 +7495,19 @@ function updateUrl() {
   history.replaceState(null, '', next);
 }
 
-function navigate(offset, source = offset > 0 ? 'next' : 'previous') {
+function navigate(offset, source = offset > 0 ? 'next' : 'previous', swipeTarget = null) {
   const nextSid = state.navigationModel ? stepNavigationSid(state.navigationModel, state.navigationViewId, currentRow()?.sid, offset) : null;
   if (state.navigationModel && !nextSid) return;
   const next = state.navigationModel ? findSid(nextSid) : state.index + offset;
   if (next < 0 || next >= state.dataset.rows.length) return;
+  const swipePanel = swipeTarget && document.documentElement.classList.contains('mobile-layout')
+    ? state.renderer.swipePanel?.(swipeTarget) : null;
   state.index = next;
-  render({ source });
+  render({ source, swipePanel });
+  if (swipePanel) {
+    state.renderer.restoreSwipePanel(swipePanel);
+    return;
+  }
   if (matchMedia('(max-width: 760px)').matches) window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -7515,7 +7532,7 @@ function finishSwipe(event) {
   const deltaY = event.changedTouches[0].clientY - swipe.y;
   if (Date.now() - swipe.startedAt > 1200) return;
   if (Math.abs(deltaX) < 55 || Math.abs(deltaX) < Math.abs(deltaY) * 1.25) return;
-  navigate(deltaX < 0 ? 1 : -1, 'swipe');
+  navigate(deltaX < 0 ? 1 : -1, 'swipe', event.target);
 }
 
 function setLanguage(language) {

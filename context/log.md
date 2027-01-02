@@ -295,3 +295,12 @@ Restored validated remote configuration before background refresh and paralleliz
 
 ## W-0048 · 2026-12-31 · Codex · S-25 cached Media refresh
 Saved validated newer root configuration on background checks; compared all catalog book hashes, applied staged catalog/projection on reader exit, and kept verse navigation on the current snapshot (S25-13). Full v1/v2 regressions pass, including three new browser cases; 300 ms-delay cached opening medians 2055/2060 ms. Kit unchanged. Claude re-review requested; no commit, push or release.
+
+## W-0049 · 2027-01-02 · Codex · S-15 Gita Sara layout and swipe
+1. Picture first, shloka second, optional questions last. Desktop picture width and mobile stacking checks pass.
+2. Mobile swipes restore the touched panel after render. Both directions, both views, boundaries, scrolling and controls verified in Chrome emulation.
+243 unit/contract tests and Gita browser suite with Media ab49787 passed. Current Media passed focused checks but lacks Gita Yoga in the full suite chooser. No commit, push or release.
+
+## W-0050 · 2027-01-02 · Codex · S-25 Media-aware regression
+1. Home order and visibility follow the v1/v2 registries. Controlled Yoga fixtures cover renderer, delayed audio, refresh and hidden links. Sara questions wait for content hydration.
+2. All 19 regression commands passed on current Media 454d3c5 (Yoga hidden) and compatibility ab49787 (Yoga enabled, Sara deck and fallback covered). No Media edits, commit, push or release.

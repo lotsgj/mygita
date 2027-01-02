@@ -98,12 +98,15 @@ assert.equal(assetManifest.precache.some((name) => name.startsWith('products/') 
         async renderVerificationTurnstile() { return { token: async () => 'test-token', reset() {} }; }
       };
     }, TEST_PID);
+    // Renderer and delayed-audio scenarios require Yoga even when Home hides it.
+    const yoga = require('./gita-visibility.cjs')((file) => fs.readFileSync(path.join(mediaRoot, file), 'utf8'), { 'gita-yoga': true });
+    const fixture = new Map([['catalog.json', JSON.stringify(yoga.catalog)], [yoga.ref.path, yoga.table]]);
     await context.route('https://media.gitajyoti.org/**', (route) => {
     const url = new URL(route.request().url());
     const relative = decodeURIComponent(url.pathname).replace(/^\/+/, '');
     const file = path.resolve(mediaRoot, relative);
     if (!file.startsWith(mediaRoot + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return route.fulfill({ status: 404, body: 'Not found' });
-    return route.fulfill({ status: 200, contentType: mime[path.extname(file)] || 'application/octet-stream', headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' }, body: fs.readFileSync(file) });
+    return route.fulfill({ status: 200, contentType: mime[path.extname(file)] || 'application/octet-stream', headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' }, body: fixture.get(relative) ?? fs.readFileSync(file) });
     });
     const page = await context.newPage();
   const browserResults = [];

@@ -5,6 +5,7 @@ const path = require('node:path');
 const { pathToFileURL, fileURLToPath } = require('node:url');
 const { execFileSync } = require('node:child_process');
 const { chromium } = require('playwright');
+const gitaVisibility = require('../../../../engine/tests/browser/gita-visibility.cjs');
 const { resolveMediaRoot } = require('../../../../engine/tests/browser/media-root.cjs');
 
 const root = path.resolve(__dirname, '../..');
@@ -138,12 +139,62 @@ async function assertChantSourceLines(page, expectedCount) {
   });
 }
 
+async function checkSaraSwipes(page, base, rows) {
+  const open = async (row) => {
+    await page.goto(`${base}/player.html?play=gita-sara&sid=${encodeURIComponent(row.sid)}&lang=en&pid=${MOBILE_PID}`, { waitUntil: 'domcontentloaded' });
+    await page.locator('.gita-sara-layout').waitFor();
+    assert.equal(await page.locator('#sid-label').innerText(), row.sid);
+  };
+  const gesture = async (target, dx, dy = 0) => {
+    await target.evaluate((element, [x, y]) => {
+      const touch = (clientX, clientY) => new Touch({ identifier: 1, target: element, clientX, clientY });
+      element.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [touch(190, 300)] }));
+      element.dispatchEvent(new TouchEvent('touchend', { bubbles: true, changedTouches: [touch(190 + x, 300 + y)] }));
+    }, [dx, dy]);
+  };
+  const panel = (name) => page.locator(`[data-sara-panel="${name}"]`);
+  const sid = page.locator('#sid-label');
+  await open(rows[0]);
+  await gesture(panel('media'), 120);
+  assert.equal(await sid.innerText(), rows[0].sid, 'previous stops at the first verse');
+  await gesture(panel('text'), 10, -150);
+  await gesture(page.locator('[data-media-action="next"]'), -120);
+  assert.equal(await sid.innerText(), rows[0].sid, 'vertical gestures and controls do not navigate');
+  for (const visible of [false, true]) {
+    if (visible) await page.keyboard.press('q');
+    await panel('questions').waitFor({ state: visible ? 'visible' : 'hidden' });
+    for (const name of visible ? ['media', 'text', 'questions'] : ['media', 'text']) {
+      const target = panel(name);
+      await target.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+      for (const [dx, expected] of [[-120, rows[1]], [120, rows[0]]]) {
+        await gesture(target, dx);
+        assert.equal(await sid.innerText(), expected.sid);
+        const aligned = await target.evaluate(async (el) => {
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const box = el.getBoundingClientRect();
+          const atEnd = scrollY + innerHeight >= document.documentElement.scrollHeight - 1;
+          return Math.abs(box.top) <= 1 || (atEnd && box.top > 0 && box.bottom <= innerHeight);
+        });
+        assert.ok(aligned, `${name} stays in view after swiping to ${expected.sid}`);
+        assert.equal(await panel('questions').isVisible(), visible);
+      }
+    }
+  }
+  await page.keyboard.press('q');
+  await panel('questions').waitFor({ state: 'hidden' });
+  await open(rows.at(-1));
+  await gesture(panel('media'), -120);
+  assert.equal(await sid.innerText(), rows.at(-1).sid, 'next stops at the last verse');
+}
+
 async function run() {
   const reportDir = process.env.MYGITA_REGRESSION_REPORT && path.resolve(process.env.MYGITA_REGRESSION_REPORT);
   if (reportDir) fs.rmSync(path.join(reportDir, 'gita-browser-coverage.json'), { force: true });
   const { discoverExperiences, RegressionMediaSource, loadExperienceCase } = await import('../../../../engine/scripts/regression-index.mjs');
   const cases = await discoverExperiences();
   const mediaSource = new RegressionMediaSource(mediaRoot);
+  const { visible } = gitaVisibility((file) => fs.readFileSync(path.join(mediaRoot, file), 'utf8'));
+  const yogaEnabled = visible.includes('gita-yoga');
   const saraCase = cases.find((item) => item.experience === 'gita-sara');
   const chantCase = cases.find((item) => item.experience === 'gita-chant');
   if (!saraCase || !chantCase || !cases.some((item) => item.experience === 'gita-700') || !cases.some((item) => item.experience === 'gita-yoga')) {
@@ -304,8 +355,9 @@ async function run() {
     assert.ok(landingOrder[0] < landingOrder[1], 'Your Journey must appear before Choose an Experience');
     assert.equal(await page.getByText('Come back to what matters', { exact: true }).count(), 0);
     assert.equal(await page.getByText('Choose your way in', { exact: true }).count(), 0);
+    if (!yogaEnabled) assert.equal(await page.locator('#gita-yoga-link').count(), 0, 'disabled Yoga is absent from Home');
     const experienceOrder = await page.locator('.diksoochi-experiences .experience-link').evaluateAll((links) => links.map((link) => link.id));
-    assert.deepEqual(experienceOrder, ['gita-chant-link', 'gita-yoga-link', 'gita-sara-link', 'gita-700-link'], 'the chooser must preserve the configured experience order');
+    assert.deepEqual(experienceOrder, visible.map((id) => `${id}-link`), 'the chooser must preserve the configured experience order');
     await page.locator('#gita-chant-link').click();
     assert.equal(await page.locator('#experience-detail-title').innerText(), 'Gita Chant');
     await page.locator('#experience-detail-action').click();
@@ -384,53 +436,54 @@ async function run() {
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.keyboard.press('a');
     await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
-    await page.locator('#gita-yoga-link').click();
-    assert.equal(await page.locator('#experience-detail').isVisible(), true, 'experience selection must reveal its details before entering');
-    assert.equal(await page.locator('#experience-detail-title').innerText(), 'Gita Yoga');
-    await page.locator('#experience-detail-action').click();
-    await page.locator('.gita-yoga-panel').first().waitFor();
-    assert.ok((await page.locator('#sid-label').innerText()).trim());
-    assert.equal(await page.locator('.gita-yoga-panel').count(), 3);
-    assert.equal(await page.locator('.gita-yoga-field').count(), 8, 'each Gita Yoga data field must have exactly one UI element');
-    assert.equal(await page.locator('[data-role]').evaluateAll((elements) => new Set(elements.map((element) => element.dataset.role)).size), 8, 'Gita Yoga roles must not be duplicated');
-    assert.equal(await page.locator('.gita-yoga-sanskrit').evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(251, 246, 234)');
-    assert.equal(await page.locator('.gita-yoga-language-panel').first().evaluate((element) => getComputedStyle(element).minHeight), '0px', 'language panels must use content-driven height');
-    assert.equal(await page.locator('.gita-yoga-panels').evaluate((panels) => panels.clientHeight === panels.parentElement.clientHeight), true, 'desktop Gita Yoga must fill the fixed renderer area');
-    assert.equal(await page.locator('.gita-yoga-language-panel').evaluateAll((panels) => new Set(panels.map((panel) => Math.round(panel.getBoundingClientRect().height))).size), 1, 'desktop language panels must share one fixed-height row');
-    assert.equal(await page.locator('[data-role="sanskrit-words"]').evaluate((words) => words.getBoundingClientRect().top < document.querySelector('[data-role="shloka"]').getBoundingClientRect().top), true, 'desktop word-by-word text must precede the three shloka columns');
-    assert.ok(Number(await page.locator('[data-role="shloka"]').evaluate((element) => getComputedStyle(element).fontWeight)) <= 550, 'Gita Yoga shloka typography must remain light');
-    assert.equal(await page.locator('[data-language-panel="en"]').evaluate((element) => element.getBoundingClientRect().left < document.querySelector('[data-language-panel="kn"]').getBoundingClientRect().left), true, 'English must be the primary desktop panel for English content');
-    await assertYogaTopColumnsDoNotOverlap(page);
-    assert.notEqual(await page.locator('[data-role="shloka"]').innerText(), '—');
-    if (yogaWithAudio) {
-      await page.goto(`${base}/player.html?play=gita-yoga&sid=${encodeURIComponent(yogaWithAudio.sid)}&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
-      const source = new URL(yogaWithAudio.media.primaryAudioUrl || yogaWithAudio.media.chantFullSaUrl);
-      const expected = source.protocol === 'file:' ? `/${path.relative(mediaRoot, fileURLToPath(source)).split(path.sep).join('/')}` : decodeURIComponent(source.pathname);
-      assert.equal(decodeURIComponent(new URL(await page.locator('#audio').getAttribute('src')).pathname), expected);
-    } else console.log('NOT EXERCISED: no Gita Yoga audio example');
-    await page.keyboard.press('l');
-    await page.getByRole('button', { name: 'ಕನ್ನಡ' }).click();
-    assert.equal(await page.locator('[data-language-panel="kn"]').evaluate((element) => element.getBoundingClientRect().left < document.querySelector('[data-language-panel="en"]').getBoundingClientRect().left), true, 'Kannada must move to the primary desktop panel when content language changes');
-    await assertYogaTopColumnsDoNotOverlap(page);
-    await page.locator('#renderer-root').evaluate((root) => {
-      root.querySelector('.gita-yoga-panels').style.paddingBottom = '1000px';
-      root.scrollTop = root.scrollHeight;
-    });
-    await page.keyboard.press('ArrowRight');
-    assert.equal(await page.locator('#renderer-root').evaluate((root) => root.scrollTop), 0, 'a newly rendered verse must start at the top');
-    await page.locator('.gita-yoga-panels').evaluate((panels) => { panels.style.paddingBottom = ''; });
+    if (yogaEnabled) {
+      await page.locator('#gita-yoga-link').click();
+      assert.equal(await page.locator('#experience-detail').isVisible(), true, 'experience selection must reveal its details before entering');
+      assert.equal(await page.locator('#experience-detail-title').innerText(), 'Gita Yoga');
+      await page.locator('#experience-detail-action').click();
+      await page.locator('.gita-yoga-panel').first().waitFor();
+      assert.ok((await page.locator('#sid-label').innerText()).trim());
+      assert.equal(await page.locator('.gita-yoga-panel').count(), 3);
+      assert.equal(await page.locator('.gita-yoga-field').count(), 8, 'each Gita Yoga data field must have exactly one UI element');
+      assert.equal(await page.locator('[data-role]').evaluateAll((elements) => new Set(elements.map((element) => element.dataset.role)).size), 8, 'Gita Yoga roles must not be duplicated');
+      assert.equal(await page.locator('.gita-yoga-sanskrit').evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(251, 246, 234)');
+      assert.equal(await page.locator('.gita-yoga-language-panel').first().evaluate((element) => getComputedStyle(element).minHeight), '0px', 'language panels must use content-driven height');
+      assert.equal(await page.locator('.gita-yoga-panels').evaluate((panels) => panels.clientHeight === panels.parentElement.clientHeight), true, 'desktop Gita Yoga must fill the fixed renderer area');
+      assert.equal(await page.locator('.gita-yoga-language-panel').evaluateAll((panels) => new Set(panels.map((panel) => Math.round(panel.getBoundingClientRect().height))).size), 1, 'desktop language panels must share one fixed-height row');
+      assert.equal(await page.locator('[data-role="sanskrit-words"]').evaluate((words) => words.getBoundingClientRect().top < document.querySelector('[data-role="shloka"]').getBoundingClientRect().top), true, 'desktop word-by-word text must precede the three shloka columns');
+      assert.ok(Number(await page.locator('[data-role="shloka"]').evaluate((element) => getComputedStyle(element).fontWeight)) <= 550, 'Gita Yoga shloka typography must remain light');
+      assert.equal(await page.locator('[data-language-panel="en"]').evaluate((element) => element.getBoundingClientRect().left < document.querySelector('[data-language-panel="kn"]').getBoundingClientRect().left), true, 'English must be the primary desktop panel for English content');
+      await assertYogaTopColumnsDoNotOverlap(page);
+      assert.notEqual(await page.locator('[data-role="shloka"]').innerText(), '—');
+      if (yogaWithAudio) {
+        await page.goto(`${base}/player.html?play=gita-yoga&sid=${encodeURIComponent(yogaWithAudio.sid)}&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
+        const source = new URL(yogaWithAudio.media.primaryAudioUrl || yogaWithAudio.media.chantFullSaUrl);
+        const expected = source.protocol === 'file:' ? `/${path.relative(mediaRoot, fileURLToPath(source)).split(path.sep).join('/')}` : decodeURIComponent(source.pathname);
+        assert.equal(decodeURIComponent(new URL(await page.locator('#audio').getAttribute('src')).pathname), expected);
+      } else console.log('NOT EXERCISED: no Gita Yoga audio example');
+      await page.keyboard.press('l');
+      await page.getByRole('button', { name: 'ಕನ್ನಡ' }).click();
+      assert.equal(await page.locator('[data-language-panel="kn"]').evaluate((element) => element.getBoundingClientRect().left < document.querySelector('[data-language-panel="en"]').getBoundingClientRect().left), true, 'Kannada must move to the primary desktop panel when content language changes');
+      await assertYogaTopColumnsDoNotOverlap(page);
+      await page.locator('#renderer-root').evaluate((root) => {
+        root.querySelector('.gita-yoga-panels').style.paddingBottom = '1000px';
+        root.scrollTop = root.scrollHeight;
+      });
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await page.locator('#renderer-root').evaluate((root) => root.scrollTop), 0, 'a newly rendered verse must start at the top');
+      await page.locator('.gita-yoga-panels').evaluate((panels) => { panels.style.paddingBottom = ''; });
 
-    await page.setViewportSize({ width: 1680, height: 950 });
-    await page.goto(`${base}/player.html?play=gita-yoga&sid=${encodeURIComponent(primaryRow.sid)}&lang=kn&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
-    assert.equal(await page.locator('#renderer-root').evaluate((root) => root.scrollHeight <= root.clientHeight + 1), true, 'a content-fitting desktop verse must not create a renderer scrollbar');
-    await page.setViewportSize({ width: 1280, height: 720 });
+      await page.setViewportSize({ width: 1680, height: 950 });
+      await page.goto(`${base}/player.html?play=gita-yoga&sid=${encodeURIComponent(primaryRow.sid)}&lang=kn&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
+      assert.equal(await page.locator('#renderer-root').evaluate((root) => root.scrollHeight <= root.clientHeight + 1), true, 'a content-fitting desktop verse must not create a renderer scrollbar');
+      await page.setViewportSize({ width: 1280, height: 720 });
 
-    if (yogaWithoutAudio) {
-    await page.goto(`${base}/player.html?play=gita-yoga&sid=${encodeURIComponent(yogaWithoutAudio.sid)}&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
-    assert.equal(await page.locator('.gita-yoga-panel').count(), 3, 'missing work-in-progress audio must not prevent verse rendering');
-    assert.equal(await page.locator('#play-button').isDisabled(), true, 'a verse without mapped Gita Yoga audio must disable playback');
-    } else console.log('NOT EXERCISED: no Gita Yoga verse without mapped audio');
-
+      if (yogaWithoutAudio) {
+      await page.goto(`${base}/player.html?play=gita-yoga&sid=${encodeURIComponent(yogaWithoutAudio.sid)}&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
+      assert.equal(await page.locator('.gita-yoga-panel').count(), 3, 'missing work-in-progress audio must not prevent verse rendering');
+      assert.equal(await page.locator('#play-button').isDisabled(), true, 'a verse without mapped Gita Yoga audio must disable playback');
+      } else console.log('NOT EXERCISED: no Gita Yoga verse without mapped audio');
+    }
     if (detailedSara) {
     await page.goto(`${base}/player.html?play=gita-sara&sid=${encodeURIComponent(detailedSara.sid)}&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'networkidle' });
     await page.locator('.gita-sara-layout').waitFor();
@@ -467,6 +520,7 @@ async function run() {
     const detailedAudio = new URL(detailedSara.media.primaryAudioUrl);
     const detailedAudioPath = detailedAudio.protocol === 'file:' ? `/${path.relative(mediaRoot, fileURLToPath(detailedAudio)).split(path.sep).join('/')}` : decodeURIComponent(detailedAudio.pathname);
     assert.equal(decodeURIComponent(new URL(await page.locator('#audio').getAttribute('src')).pathname), detailedAudioPath);
+    assert.deepEqual(await page.locator('[data-sara-panel]').evaluateAll((panels) => panels.map((panel) => panel.dataset.saraPanel)), ['media', 'text', 'questions']);
     const saraWidths = await page.locator('[data-sara-panel]').evaluateAll((panels) => panels.map((panel) => panel.getBoundingClientRect().width));
     const threePanelWordSize = Number.parseFloat(await page.locator('[data-role="word"]').evaluate((element) => getComputedStyle(element).fontSize));
     assert.ok(Math.max(...saraWidths) - Math.min(...saraWidths) < 3, 'all three desktop panels must have equal width');
@@ -478,8 +532,8 @@ async function run() {
     await page.locator('[data-sara-panel="questions"]').waitFor({ state: 'hidden' });
     assert.equal(await page.locator('[data-sara-panel="questions"]').isHidden(), true, 'Q hides the contemplation panel');
     const focusedWidths = await page.locator('[data-sara-panel="text"], [data-sara-panel="media"]').evaluateAll((panels) => panels.map((panel) => panel.getBoundingClientRect().width));
-    assert.ok(Math.abs(focusedWidths[1] - saraWidths[1]) < 2, 'the illustration panel keeps its exact three-panel width');
-    assert.ok(focusedWidths[0] > focusedWidths[1] * 1.9, 'the shloka panel receives the removed question-panel space');
+    assert.ok(Math.abs(focusedWidths[0] - saraWidths[0]) < 2, 'the illustration panel keeps its exact three-panel width');
+    assert.ok(focusedWidths[1] > focusedWidths[0] * 1.9, 'the shloka panel receives the removed question-panel space');
     await page.waitForFunction((previous) => Number.parseFloat(getComputedStyle(document.querySelector('[data-role="word"]')).fontSize) > previous, threePanelWordSize);
     const focusedWordSize = Number.parseFloat(await page.locator('[data-role="word"]').evaluate((element) => getComputedStyle(element).fontSize));
     assert.ok(focusedWordSize > threePanelWordSize, 'word-by-word text uses the additional focused-view space');
@@ -517,6 +571,7 @@ async function run() {
         beginScenario('Questions UI', questionsSara);
         await page.goto(`${base}/player.html?play=gita-sara&sid=${encodeURIComponent(questionsSara.sid)}&lang=en&pid=${PRIMARY_PID}`, { waitUntil: 'domcontentloaded' });
         await page.locator('.gita-sara-layout').waitFor();
+        await page.waitForFunction(() => document.documentElement.dataset.contentHydrating === 'false');
         if (await page.locator('[data-sara-panel="questions"]').isHidden()) await page.keyboard.press('q');
         await page.locator('[data-sara-panel="questions"]').waitFor({ state: 'visible' });
         assert.equal(await page.locator('[data-role="question-stage"]').innerText(), `1. ${questionsSara.contemplation.lines[0].localized.en}`);
@@ -876,23 +931,26 @@ async function run() {
       await word.waitFor({ state: 'visible' });
       assert.equal(await word.evaluate((element) => getComputedStyle(element).textAlign), 'center', `${experience} word-by-word text must be centred on mobile`);
     }
-    await mobilePage.goto(`${base}/player.html?play=gita-yoga&sid=${encodeURIComponent(primaryRow.sid)}&pid=${MOBILE_PID}`, { waitUntil: 'networkidle' });
-    const yogaBoxes = await mobilePage.locator('.gita-yoga-panel').evaluateAll((panels) => panels.map((panel) => {
-      const box = panel.getBoundingClientRect();
-      return { left: box.left, top: box.top };
-    }));
-    assert.equal(new Set(yogaBoxes.map(({ left }) => Math.round(left))).size, 1, 'mobile Gita Yoga panels must share one column');
-    assert.equal(new Set(yogaBoxes.map(({ top }) => Math.round(top))).size, 3, 'mobile Gita Yoga panels must occupy separate rows');
-    assert.equal(await mobilePage.locator('[data-role="kn-transliteration"]').isVisible(), true, 'mobile language panels must retain their transliteration');
-    assert.equal(await mobilePage.locator('[data-role="sanskrit-words"]').evaluate((words) => words.getBoundingClientRect().top > document.querySelector('[data-role="shloka"]').getBoundingClientRect().top), true, 'mobile must retain shloka before Sanskrit word-by-word text');
+    if (yogaEnabled) {
+      await mobilePage.goto(`${base}/player.html?play=gita-yoga&sid=${encodeURIComponent(primaryRow.sid)}&pid=${MOBILE_PID}`, { waitUntil: 'networkidle' });
+      const yogaBoxes = await mobilePage.locator('.gita-yoga-panel').evaluateAll((panels) => panels.map((panel) => {
+        const box = panel.getBoundingClientRect();
+        return { left: box.left, top: box.top };
+      }));
+      assert.equal(new Set(yogaBoxes.map(({ left }) => Math.round(left))).size, 1, 'mobile Gita Yoga panels must share one column');
+      assert.equal(new Set(yogaBoxes.map(({ top }) => Math.round(top))).size, 3, 'mobile Gita Yoga panels must occupy separate rows');
+      assert.equal(await mobilePage.locator('[data-role="kn-transliteration"]').isVisible(), true, 'mobile language panels must retain their transliteration');
+      assert.equal(await mobilePage.locator('[data-role="sanskrit-words"]').evaluate((words) => words.getBoundingClientRect().top > document.querySelector('[data-role="shloka"]').getBoundingClientRect().top), true, 'mobile must retain shloka before Sanskrit word-by-word text');
+    }
     await mobilePage.goto(`${base}/player.html?play=gita-sara&sid=${encodeURIComponent(saraExample.sid)}&lang=en&pid=${MOBILE_PID}`, { waitUntil: 'domcontentloaded' });
     await mobilePage.locator('.gita-sara-layout').waitFor();
     assert.equal(await mobilePage.locator('[data-sara-panel="questions"]').isHidden(), true, 'questions start hidden for a new mobile profile');
     await mobilePage.keyboard.press('q');
     await mobilePage.locator('[data-sara-panel="questions"]').waitFor({ state: 'visible' });
+    assert.deepEqual(await mobilePage.locator('[data-sara-panel]').evaluateAll((panels) => panels.map((panel) => panel.dataset.saraPanel)), ['media', 'text', 'questions']);
     const saraMobileBoxes = await mobilePage.locator('[data-sara-panel]').evaluateAll((panels) => panels.map((panel) => ({ left: panel.getBoundingClientRect().left, top: panel.getBoundingClientRect().top })));
     assert.equal(new Set(saraMobileBoxes.map(({ left }) => Math.round(left))).size, 1, 'mobile Gita Sara panels must share one column');
-    assert.ok(saraMobileBoxes.every(({ top }, index) => index === 0 || top > saraMobileBoxes[index - 1].top), 'mobile Gita Sara panels must stack in text, media, question order');
+    assert.ok(saraMobileBoxes.every(({ top }, index) => index === 0 || top > saraMobileBoxes[index - 1].top), 'mobile Gita Sara panels must stack in media, text, question order');
     const saraTextBoxes = await mobilePage.locator('.gita-sara-text').evaluateAll((fields) => fields.map((field) => {
       const box = field.getBoundingClientRect();
       return { top: box.top, bottom: box.bottom };
@@ -904,7 +962,8 @@ async function run() {
     assert.equal(await mobilePage.locator('[data-sara-panel="questions"]').isHidden(), true, 'mobile Q hides questions without creating a parallel layout');
     const focusedMobileBoxes = await mobilePage.locator('[data-sara-panel="text"], [data-sara-panel="media"]').evaluateAll((panels) => panels.map((panel) => ({ left: panel.getBoundingClientRect().left, top: panel.getBoundingClientRect().top })));
     assert.equal(new Set(focusedMobileBoxes.map(({ left }) => Math.round(left))).size, 1, 'mobile focused panels remain one full-width column');
-    assert.ok(focusedMobileBoxes[1].top > focusedMobileBoxes[0].top, 'mobile focused panels retain text-before-media order');
+    assert.ok(focusedMobileBoxes[1].top > focusedMobileBoxes[0].top, 'mobile focused panels retain media-before-text order');
+    await checkSaraSwipes(mobilePage, base, saraRows);
     await mobilePage.goto(`${base}/player.html?play=gita-700&sid=${encodeURIComponent(primaryRow.sid)}&pid=${MOBILE_PID}`, { waitUntil: 'networkidle' });
     await mobilePage.keyboard.press('m');
     assert.equal(await mobilePage.locator('#questions-button').isHidden(), true, 'Questions stays hidden for renderers that do not yet support it');
@@ -1146,7 +1205,7 @@ async function run() {
 
     for (const [width, height, layout] of [[1440, 900, 'desktop'], [390, 844, 'mobile']]) {
       await page.setViewportSize({ width, height });
-      for (const experience of ['gita-700', 'gita-yoga', 'gita-sara', 'gita-chant']) {
+      for (const experience of visible.filter((id) => ['gita-700', 'gita-yoga', 'gita-sara', 'gita-chant'].includes(id))) {
         for (const { sid } of referenceRows) {
           for (const language of ['en', 'kn']) {
             await page.goto(`${base}/player.html?play=${experience}&sid=${sid}&lang=${language}&pid=${PRIMARY_PID}`, { waitUntil: 'domcontentloaded' });

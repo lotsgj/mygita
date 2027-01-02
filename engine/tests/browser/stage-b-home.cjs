@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const crypto = require('node:crypto');
+const gitaVisibility = require('./gita-visibility.cjs');
 const { chromium } = require('playwright');
 const app = path.resolve(__dirname, '../../../dist/mygita');
 const media = path.resolve(process.env.MYGITA_MEDIA_ROOT || path.resolve(__dirname, '../../../../media'));
@@ -14,17 +14,11 @@ const server = http.createServer((req,res) => {
   res.setHeader('content-type', mime[path.extname(file)] || 'application/octet-stream'); fs.createReadStream(file).pipe(res);
 });
 (async () => {
-  const catalog = JSON.parse(fs.readFileSync(path.join(media, 'catalog.json'), 'utf8'));
-  const ref = catalog.product_config.schema_version === 2 ? catalog.product_config.product_book_experiences : catalog.product_config.book_experiences;
-  const disabled = catalog.product_config.schema_version === 2 ? 'gita-yoga' : 'gita-chant';
-  const opening = catalog.product_config.schema_version === 2 ? 'gita-chant' : 'gita-yoga';
-  let association = fs.readFileSync(path.join(media, ref.path), 'utf8');
-  const before = association;
-  association = catalog.product_config.schema_version === 2
-    ? association.replace('bhagavad-gita#bhagavad-gita#gita-yoga#true', 'bhagavad-gita#bhagavad-gita#gita-yoga#false')
-    : association.replace('bhagavad-gita#gita-chant#player-4#true#', 'bhagavad-gita#gita-chant#player-4#false#');
-  assert.notEqual(before, association, 'test Media has an enabled Gita Yoga association');
-  ref.hash = crypto.createHash('sha256').update(association).digest('hex');
+  const read = (file) => fs.readFileSync(path.join(media, file), 'utf8');
+  const v2 = JSON.parse(read('catalog.json')).product_config.schema_version === 2;
+  const disabled = v2 ? 'gita-yoga' : 'gita-chant';
+  const opening = v2 ? 'gita-chant' : 'gita-yoga';
+  const { catalog, ref, table: association } = gitaVisibility(read, { [disabled]: false, [opening]: true });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   let browser, context;
   try {

@@ -1,6 +1,6 @@
 .gita-sara-root { height: 100%; min-height: 0; }
 .gita-sara-layout { height: 100%; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.gita-sara-root.gita-sara-questions-hidden .gita-sara-layout { grid-template-columns: minmax(0, 1fr) calc((100% - 24px) / 3); }
+.gita-sara-root.gita-sara-questions-hidden .gita-sara-layout { grid-template-columns: calc((100% - 24px) / 3) minmax(0, 1fr); }
 .gita-sara-panel { position: relative; min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--panel-radius); box-shadow: var(--shadow); }
 
 .gita-sara-text-panel {

@@ -9,6 +9,7 @@ Updated 2026-12-29 · Codex · Sampada: docs/design/sampada.md §25
 - Related: S-17 product/Home, S-19 independent Media and S-23 Content-Kit; MA-29 is recorded in S-23 Open and is aligned with stage C below.
 
 ## Parts
+- [x] W-0050 Media-driven chooser regression. **Accept when:** the actual card order matches enabled Media entries, hidden Yoga stays absent, and controlled fixtures still exercise Yoga playback, saved positions and visibility changes.
 - [x] Stage A contract and Claude review: specify files, paths, columns, IDs, language fallback, field ownership, Kit reads/validation/plans, explicit minimum and old-Media compatibility. **Accept when:** Claude and the user review the contract before code is written.
 - [ ] Stage A — Media product/book/experience configuration, with Admin edits limited to names. **Accept when:** app reads and validates old/new Media and structural parity, but all reader-facing labels, defaults, order, bindings and cards remain app-authoritative; names can differ and Admin says “readers see this from stage B”; existing IDs work and readers see no visible change. Release A on its own, app first then Media, with the required update.
 - [ ] Stage B — Home product → book → experience, links and history/Continue compatibility; display “Gitaverse” and “Bhagavad Gita”. **Accept when:** old and new history appear together without migration, existing Continue positions open safely, direct links work, and the reader-facing names change only at this stage; release app first, then Media.
